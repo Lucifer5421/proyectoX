@@ -267,7 +267,7 @@ public class ServicioDeSubastas : IServicioDeSubastas
                 Id = s.IdSubasta,
                 NombreItem = s.Item.Nombre,
                 Estado = SubastaCalculos.Estado(s.Estado),
-                PrecioActual = mejor?.Monto ?? s.PrecioSalida,
+                PrecioActual = SubastaCalculos.PrecioActual(s),
                 CantidadOfertas = s.Pujas.Count,
                 FechaFin = Tiempo.ComoUtc(s.FechaFin),
                 Recaudado = s.Transaccion is null
