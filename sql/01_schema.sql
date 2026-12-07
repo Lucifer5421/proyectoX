@@ -58,6 +58,22 @@ CREATE TABLE IF NOT EXISTS personaje (
     CONSTRAINT ck_personaje_nivel_oro CHECK (nivel >= 1 AND oro >= 0)
 );
 
+-- ------------------------------------------------------------
+-- auth · AUTH_CREDENCIAL (tabla técnica)
+-- PK: id_credencial
+-- FK: id_jugador -> jugador.id_jugador (ON DELETE CASCADE)
+-- UK: id_jugador
+-- Regla: una credencial por jugador.
+-- No pertenece al modelo lógico 2.1: existe para que la aplicación
+-- web autentique sin modificar las 10 tablas del modelo original.
+-- ------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS auth_credencial (
+    id_credencial       SERIAL PRIMARY KEY,
+    id_jugador          INTEGER UNIQUE NOT NULL REFERENCES jugador(id_jugador) ON DELETE CASCADE,
+    password_hash       VARCHAR(255) NOT NULL,
+    fecha_actualizacion TIMESTAMP NOT NULL DEFAULT now()
+);
+
 -- ============================================================
 -- MÓDULO inventory — Catálogo de ítems e inventario
 -- Relación: PERSONAJE (N) ──< INVENTARIO >── (M) ITEM

@@ -164,6 +164,13 @@ proyectoX/
 │   ├── test_modules.py
 │   ├── test_structure.py
 │   └── test_wow_sync.py
+├── subastaya/                   # aplicación web .NET adaptada al modelo 2.1
+│   ├── SubastaYa.sln
+│   ├── frontend/                # HTML + Bootstrap + JavaScript
+│   └── src/
+│       ├── SubastaYa.Domain/        # entidades, enums y reglas
+│       ├── SubastaYa.Infrastructure/# EF Core, configuraciones, migración y seed
+│       └── SubastaYa.Api/           # API REST, JWT, SignalR y worker de cierre
 └── wow-server/                  # stack WoW de prueba, sin credenciales
 ```
 
@@ -204,6 +211,12 @@ Decisiones relevantes del modelo:
 
 `wow_account_id`, `wow_guid` y `wow_entry` son columnas técnicas de la
 integración con AzerothCore; no forman parte del modelo lógico 2.1.
+
+La aplicación web de `subastaya/` agrega una tabla técnica más,
+`auth_credencial`, con una fila por jugador (`id_jugador` único, `password_hash`
+y `fecha_actualizacion`). Guarda el hash de la contraseña de la aplicación sin
+tocar las diez tablas del modelo. Está incluida en `init.sql` y en
+`sql/01_schema.sql`, y la migración de EF Core la crea junto con el resto.
 
 Para abrir el diagrama, usa [diagrams.net](https://app.diagrams.net/) con
 `docs/modelo_subastas_2.1.drawio`. Sus tres páginas son `modelo conceptual
@@ -342,6 +355,121 @@ docker compose down -v       # elimina también la base de datos
 
 El contenedor de PostgreSQL usa el puerto **5433** en el host y la API el
 **8002**, para no interferir con otros servicios.
+
+---
+
+## 8.1 Aplicación web SubastaYa (.NET)
+
+`subastaya/` es una aplicación web completa que usa **las mismas diez tablas**
+del modelo 2.1 (más `auth_credencial`) y expone una API REST y una interfaz
+navegable. No reemplaza a la API de referencia en Python: convive con ella y
+sirve como implementación funcional del modelo.
+
+### Tecnologías
+
+- .NET 10 / ASP.NET Core, EF Core y Npgsql.
+- PostgreSQL 16.
+- JWT para autenticación y SignalR para las ofertas en vivo.
+- Frontend estático con Bootstrap 5 y JavaScript sin framework.
+
+### Estructura
+
+```text
+subastaya/
+├── SubastaYa.sln
+├── docker-compose.yml          # PostgreSQL 16 + pgAdmin
+├── frontend/                   # catálogo, publicar, mi personaje, actividades y detalle
+└── src/
+    ├── SubastaYa.Domain/       # entidades, enums, ReglasSubasta y Tiempo
+    ├── SubastaYa.Infrastructure/
+    │   ├── Persistencia/       # AppDbContext y ConsultasBloqueadas (FOR UPDATE)
+    │   ├── Configuraciones/    # mapeo exacto de tablas, columnas y CHECK
+    │   ├── Migraciones/        # InicialModelo21
+    │   └── Seed/               # datos de demostración
+    └── SubastaYa.Api/
+        ├── Controllers/        # auth, users, items, inventory, auctions, bids, wallets, mail
+        ├── Servicios/          # reglas de negocio y transacciones
+        ├── DTOs/               # contratos de entrada y salida
+        └── TiempoReal/         # hub de SignalR y worker de cierre
+```
+
+### Correspondencia con el modelo
+
+| Concepto de la app | Tablas del modelo 2.1 |
+|---|---|
+| Cuenta y personaje | `jugador`, `personaje` (+ `auth_credencial`) |
+| Catálogo e inventario | `item`, `inventario` |
+| Publicación y ofertas | `subasta`, `puja` |
+| Dinero | `personaje.oro`, `deposito`, `comision`, `transaccion` |
+| Entrega y devolución | `correo` |
+
+- El login usa `auth_credencial.password_hash` (PBKDF2); el JWT lleva el
+  `id_jugador` en `sub` y el `id_personaje` en un claim propio.
+- La rareza del ítem (`comun`, `poco_comun`, `raro`, `epica`, `legendaria`) se
+  guarda en `item.rareza`; no existe una tabla de categorías.
+- El oro del comprador se descuenta al ofertar. Al ser superado se le devuelve
+  automáticamente; el vendedor cobra por correo, no de forma directa.
+- La concurrencia se resuelve con `SELECT ... FOR UPDATE` sobre la subasta, el
+  personaje y el correo, porque el modelo no tiene columnas de versión.
+- `deposito` es la garantía del vendedor (5 % del precio de salida, no
+  reembolsable). `comision` es el 5 % del monto final.
+- La entrega del ítem comprado y el pago al vendedor se reclaman desde el
+  buzón (`POST /api/v1/users/me/mail/{id}/claim`). No se envían correos reales.
+
+### Configuración y arranque
+
+Requiere el SDK de .NET 10. Los secretos no se versionan: se cargan con
+`dotnet user-secrets` o variables de entorno.
+
+```bash
+cd subastaya
+docker compose up -d           # PostgreSQL en 5432 y pgAdmin en 5050
+
+export DOTNET_ROOT="$HOME/.dotnet"
+export PATH="$DOTNET_ROOT:$PATH:$HOME/.dotnet/tools"
+export ASPNETCORE_ENVIRONMENT=Development
+
+dotnet user-secrets set "ConnectionStrings:Default" \
+  "Host=localhost;Port=5432;Database=subastaya;Username=subastaya;Password=subastaya_dev" \
+  --project src/SubastaYa.Api
+dotnet user-secrets set "Jwt:Clave" "<clave-local-de-al-menos-32-caracteres>" \
+  --project src/SubastaYa.Api
+
+dotnet ef database update \
+  --project src/SubastaYa.Infrastructure --startup-project src/SubastaYa.Api
+dotnet run --project src/SubastaYa.Api --no-launch-profile \
+  --urls http://127.0.0.1:5093
+```
+
+La API queda en `http://127.0.0.1:5093` y el frontend se sirve como archivos
+estáticos (por ejemplo, `python3 -m http.server 5500` dentro de `frontend/`).
+En `Development` se cargan los datos de demostración: `luis@example.com` y
+`aracely@example.com`, contraseña `Test1234`.
+
+### Rutas principales
+
+| Método | Ruta | Descripción |
+|---|---|---|
+| `POST` | `/api/v1/auth/sessions` | Iniciar sesión y obtener el JWT. |
+| `POST` | `/api/v1/users` | Registrar jugador y personaje. |
+| `GET` | `/api/v1/users/me` | Datos del jugador y su personaje. |
+| `GET` | `/api/v1/items` | Catálogo de ítems. |
+| `GET` | `/api/v1/users/me/inventory` | Inventario del personaje. |
+| `GET` | `/api/v1/users/me/mail` | Buzón del personaje. |
+| `POST` | `/api/v1/users/me/mail/{id}/claim` | Cobrar ítem u oro de un correo. |
+| `GET` | `/api/v1/auctions` | Listar subastas con filtros y paginación. |
+| `POST` | `/api/v1/auctions` | Publicar una subasta desde el inventario. |
+| `GET` | `/api/v1/auctions/{id}` | Detalle de una subasta. |
+| `POST` | `/api/v1/auctions/{id}/bids` | Ofertar. |
+| `POST` | `/api/v1/auctions/{id}/buy` | Compra directa. |
+| `POST` | `/api/v1/auctions/{id}/cancel` | Cancelar una subasta propia. |
+| `GET` | `/api/v1/wallets/me` | Oro disponible, comprometido y total. |
+| `GET` | `/api/v1/users/me/bids` | Subastas en las que participó. |
+| `GET` | `/api/v1/users/me/auctions` | Subastas que publicó. |
+
+El hub de SignalR está en `/hubs/subastas` y emite `NuevaPuja`,
+`SubastaFinalizada` y `SubastaCancelada`. `AdjudicacionWorker` cierra las
+subastas vencidas de forma idempotente y genera el correo correspondiente.
 
 ---
 
