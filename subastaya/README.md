@@ -171,6 +171,200 @@ dotnet ef database drop -f -p src/SubastaYa.Infrastructure -s src/SubastaYa.Api
 dotnet ef database update -p src/SubastaYa.Infrastructure -s src/SubastaYa.Api
 ```
 
+## Operar desde la terminal
+
+Todo lo que sigue usa `curl` y `jq` contra la API. Sirve para probar la
+aplicación sin abrir el navegador. Los comandos están pensados para ejecutarse
+desde `subastaya/`.
+
+### Arranque y apagado
+
+```bash
+# 1. Base de datos
+docker compose up -d db
+
+# 2. API (dejar la terminal abierta)
+export DOTNET_ROOT="$HOME/.dotnet"
+export PATH="$DOTNET_ROOT:$PATH:$HOME/.dotnet/tools"
+export ASPNETCORE_ENVIRONMENT=Development
+dotnet run --project src/SubastaYa.Api --no-launch-profile \
+  --urls http://127.0.0.1:5093
+
+# 3. En otra terminal, el frontend
+cd frontend
+python3 -m http.server 5500 --bind 127.0.0.1
+```
+
+Comprobar que responde:
+
+```bash
+curl -s -o /dev/null -w '%{http_code}\n' \
+  http://127.0.0.1:5093/api/v1/auctions
+```
+
+Debe devolver `200`. Para apagar, `Ctrl+C` en la terminal de la API y del
+frontend, y después:
+
+```bash
+docker compose stop db
+```
+
+Si se modificó el código, recompilar antes de reiniciar:
+
+```bash
+dotnet build SubastaYa.sln
+```
+
+Reiniciar la base (con la API detenida: la migración se reaplica y el seed se
+carga al arrancar):
+
+```bash
+docker exec subastaya-db psql -U subastaya -d subastaya \
+  -c 'DROP SCHEMA public CASCADE; CREATE SCHEMA public;'
+dotnet ef database update -p src/SubastaYa.Infrastructure -s src/SubastaYa.Api
+```
+
+### Preparar la sesión
+
+```bash
+API=http://localhost:5093/api/v1
+
+LUIS=$(curl -s -X POST "$API/auth/sessions" \
+  -H 'Content-Type: application/json' \
+  -d '{"email":"luis@example.com","password":"Test1234"}' | jq -r .token)
+
+ARACELY=$(curl -s -X POST "$API/auth/sessions" \
+  -H 'Content-Type: application/json' \
+  -d '{"email":"aracely@example.com","password":"Test1234"}' | jq -r .token)
+```
+
+Si los tokens quedan vacíos, la API no está corriendo o el `email`/`password`
+no son correctos.
+
+### Buscar ítems y subastas
+
+```bash
+# Catálogo de ítems
+curl -s "$API/items" | jq
+
+# Buscar por nombre, rareza, estado, precio u orden
+curl -s "$API/auctions?busqueda=espada&estado=activa" | jq
+curl -s "$API/auctions?rareza=raro&precioMax=3000&orden=precio_asc" | jq
+curl -s "$API/auctions?orden=tiempo&pagina=1&tamano=10" | jq
+
+# Detalle e historial de ofertas
+curl -s "$API/auctions/1" | jq
+curl -s "$API/auctions/1/bids" | jq
+```
+
+Filtros: `busqueda`, `estado`, `rareza`, `precioMin`, `precioMax`,
+`idVendedor`, `idComprador`, `idPersonaje`, `usable`, `orden`, `pagina` y
+`tamano`. Estados: `activa`, `vendida`, `expirada`, `cancelada`. Rarezas:
+`comun`, `poco_comun`, `raro`, `epica`, `legendaria`.
+
+### Vender (publicar una subasta)
+
+```bash
+# Ver el inventario y el id del ítem
+curl -s "$API/users/me/inventory" -H "Authorization: Bearer $LUIS" | jq
+
+# Publicar 1 Tela de lino con salida 200 y compra directa 400
+curl -s -X POST "$API/auctions" \
+  -H "Authorization: Bearer $LUIS" \
+  -H 'Content-Type: application/json' \
+  -d '{
+    "idItem": 3,
+    "cantidad": 1,
+    "precioSalida": 200,
+    "precioCompraDirecta": 400,
+    "duracionHoras": 24
+  }' | jq
+```
+
+Reglas: `duracionHoras` solo admite **2, 8 o 24**. El depósito es el **5 %**
+del precio de salida y se descuenta del oro. El ítem queda retenido y
+desaparece del inventario mientras la subasta está activa.
+`precioCompraDirecta` es opcional.
+
+### Pujar
+
+```bash
+curl -s -X POST "$API/auctions/2/bids" \
+  -H "Authorization: Bearer $LUIS" \
+  -H 'Content-Type: application/json' \
+  -d '{"monto": 150}' | jq
+```
+
+La puja mínima es la actual + 0.01. El oro se descuenta al ofertar y se
+reembolsa si otro postor supera la oferta. El vendedor no puede pujar en su
+propia subasta (en el seed, la subasta 2 es de Aracely).
+
+### Comprar ya
+
+```bash
+curl -s -X POST "$API/auctions/1/buy" \
+  -H "Authorization: Bearer $ARACELY" | jq
+```
+
+Cierra la subasta al instante si tiene compra directa. El ítem y el oro pagado
+llegan por correo.
+
+### Ver oro y movimientos
+
+```bash
+curl -s "$API/wallets/me" -H "Authorization: Bearer $ARACELY" | jq
+curl -s "$API/wallets/me/entries?pagina=1&tamano=10" \
+  -H "Authorization: Bearer $ARACELY" | jq
+```
+
+`oro` es el disponible, `oroComprometido` la suma de pujas activas y
+`oroTotal` la suma de ambos.
+
+### Correo y cobro
+
+```bash
+# Ver el buzón
+curl -s "$API/users/me/mail" -H "Authorization: Bearer $ARACELY" | jq
+
+# Cobrar el correo con id 2
+curl -s -X POST "$API/users/me/mail/2/claim" \
+  -H "Authorization: Bearer $ARACELY" | jq
+```
+
+El cobro acredita el oro y/o pasa el ítem al inventario. Usar el `id` real que
+devuelve la lista, no un número fijo.
+
+### Cancelar una subasta propia
+
+Primero se listan las publicaciones y se elige una `activa`:
+
+```bash
+curl -s "$API/users/me/auctions" -H "Authorization: Bearer $LUIS" | jq
+
+curl -s -X POST "$API/auctions/4/cancel" \
+  -H "Authorization: Bearer $LUIS" | jq
+```
+
+El `4` es un ejemplo: usar el `id` real de una subasta activa propia.
+Devuelve el ítem al inventario y reembolsa las pujas activas.
+
+### Mis actividades
+
+```bash
+curl -s "$API/users/me/bids" -H "Authorization: Bearer $ARACELY" | jq
+curl -s "$API/users/me/auctions" -H "Authorization: Bearer $LUIS" | jq
+```
+
+### Errores comunes
+
+| Síntoma | Causa y solución |
+|---|---|
+| `401` | Token ausente o vencido: volver a iniciar sesión. |
+| `403` al pujar | Es una subasta propia. |
+| `422` al pujar | El monto no supera la puja actual + 0.01 (en concurrencia, otro postor llegó antes). |
+| `404` al cobrar | El `id` del correo no existe o no es de ese personaje. |
+| No arranca la API | Falta `ASPNETCORE_ENVIRONMENT=Development` o los user-secrets. |
+
 ## API principal
 
 Base: `http://localhost:5093/api/v1`.
