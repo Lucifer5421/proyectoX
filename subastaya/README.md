@@ -171,60 +171,87 @@ dotnet ef database drop -f -p src/SubastaYa.Infrastructure -s src/SubastaYa.Api
 dotnet ef database update -p src/SubastaYa.Infrastructure -s src/SubastaYa.Api
 ```
 
+
 ## Operar desde la terminal
 
-Todo lo que sigue usa `curl` y `jq` contra la API. Sirve para probar la
-aplicación sin abrir el navegador. Los comandos están pensados para ejecutarse
-desde `subastaya/`.
+Cada operación se presenta con un título, qué hace y el comando para copiar.
+Todos los comandos se ejecutan desde `subastaya/` y usan `curl` y `jq` contra la
+API. Los `id` corresponden a un seed limpio; si la base ya se usó, reemplazarlos
+por los que devuelvan las listas.
 
 ### Arranque y apagado
 
-```bash
-# 1. Base de datos
-docker compose up -d db
+#### Prender la base de datos
+**De qué se encarga:** levanta PostgreSQL 16 en el puerto 5432.
 
-# 2. API (dejar la terminal abierta)
+```bash
+docker compose up -d db
+```
+
+#### Prender la API
+**De qué se encarga:** arranca la API en `http://127.0.0.1:5093` con el entorno
+de desarrollo, necesario para leer los user-secrets.
+
+```bash
 export DOTNET_ROOT="$HOME/.dotnet"
 export PATH="$DOTNET_ROOT:$PATH:$HOME/.dotnet/tools"
 export ASPNETCORE_ENVIRONMENT=Development
+
 dotnet run --project src/SubastaYa.Api --no-launch-profile \
   --urls http://127.0.0.1:5093
+```
 
-# 3. En otra terminal, el frontend
+#### Servir el frontend
+**De qué se encarga:** publica el sitio estático en `http://127.0.0.1:5500`.
+
+```bash
 cd frontend
 python3 -m http.server 5500 --bind 127.0.0.1
 ```
 
-Comprobar que responde:
+#### Comprobar que la API responde
+**De qué se encarga:** confirma que el catálogo se puede consultar; debe
+devolver `200`.
 
 ```bash
 curl -s -o /dev/null -w '%{http_code}\n' \
   http://127.0.0.1:5093/api/v1/auctions
 ```
 
-Debe devolver `200`. Para apagar, `Ctrl+C` en la terminal de la API y del
-frontend, y después:
+#### Apagar la aplicación
+**De qué se encarga:** detiene la API y el frontend con `Ctrl+C`, y apaga la
+base sin borrar los datos.
 
 ```bash
+# Ctrl+C en las terminales de la API y del frontend
 docker compose stop db
 ```
 
-Si se modificó el código, recompilar antes de reiniciar:
+#### Recompilar después de un cambio
+**De qué se encarga:** compila los tres proyectos y deja la API lista para
+reiniciar.
 
 ```bash
 dotnet build SubastaYa.sln
 ```
 
-Reiniciar la base (con la API detenida: la migración se reaplica y el seed se
-carga al arrancar):
+#### Reiniciar la base
+**De qué se encarga:** vacía el esquema; la migración y el seed se aplican al
+volver a arrancar la API.
 
 ```bash
+# con la API detenida
 docker exec subastaya-db psql -U subastaya -d subastaya \
   -c 'DROP SCHEMA public CASCADE; CREATE SCHEMA public;'
+
 dotnet ef database update -p src/SubastaYa.Infrastructure -s src/SubastaYa.Api
 ```
 
-### Preparar la sesión
+### Sesión
+
+#### Iniciar sesión y guardar los tokens
+**De qué se encarga:** obtiene el JWT de Luis y de Aracely para autenticar los
+demás comandos.
 
 ```bash
 API=http://localhost:5093/api/v1
@@ -238,37 +265,61 @@ ARACELY=$(curl -s -X POST "$API/auth/sessions" \
   -d '{"email":"aracely@example.com","password":"Test1234"}' | jq -r .token)
 ```
 
-Si los tokens quedan vacíos, la API no está corriendo o el `email`/`password`
-no son correctos.
+### Búsquedas
 
-### Buscar ítems y subastas
+#### Ver el catálogo de ítems
+**De qué se encarga:** lista los ítems con rareza, nivel requerido y precio
+base.
 
 ```bash
-# Catálogo de ítems
 curl -s "$API/items" | jq
+```
 
-# Buscar por nombre, rareza, estado, precio u orden
+#### Buscar subastas
+**De qué se encarga:** busca por nombre de ítem y filtra por estado.
+
+```bash
 curl -s "$API/auctions?busqueda=espada&estado=activa" | jq
-curl -s "$API/auctions?rareza=raro&precioMax=3000&orden=precio_asc" | jq
-curl -s "$API/auctions?orden=tiempo&pagina=1&tamano=10" | jq
+```
 
-# Detalle e historial de ofertas
+#### Filtrar por rareza y precio
+**De qué se encarga:** filtra por rareza y rango de precio, con orden
+configurable.
+
+```bash
+curl -s "$API/auctions?rareza=raro&precioMax=3000&orden=precio_asc" | jq
+```
+
+#### Ver el detalle de una subasta
+**De qué se encarga:** muestra estado, precio actual, ganador y tiempo
+restante.
+
+```bash
 curl -s "$API/auctions/1" | jq
+```
+
+#### Ver el historial de pujas
+**De qué se encarga:** lista las ofertas con comprador, monto, estado y fecha.
+
+```bash
 curl -s "$API/auctions/1/bids" | jq
 ```
 
-Filtros: `busqueda`, `estado`, `rareza`, `precioMin`, `precioMax`,
-`idVendedor`, `idComprador`, `idPersonaje`, `usable`, `orden`, `pagina` y
-`tamano`. Estados: `activa`, `vendida`, `expirada`, `cancelada`. Rarezas:
-`comun`, `poco_comun`, `raro`, `epica`, `legendaria`.
-
-### Vender (publicar una subasta)
+#### Ver el inventario propio
+**De qué se encarga:** muestra los ítems y cantidades del personaje
+autenticado.
 
 ```bash
-# Ver el inventario y el id del ítem
 curl -s "$API/users/me/inventory" -H "Authorization: Bearer $LUIS" | jq
+```
 
-# Publicar 1 Tela de lino con salida 200 y compra directa 400
+### Operaciones
+
+#### Vender (publicar una subasta)
+**De qué se encarga:** descuenta el depósito del 5 % del precio de salida,
+retiene el ítem y publica la subasta.
+
+```bash
 curl -s -X POST "$API/auctions" \
   -H "Authorization: Bearer $LUIS" \
   -H 'Content-Type: application/json' \
@@ -281,12 +332,9 @@ curl -s -X POST "$API/auctions" \
   }' | jq
 ```
 
-Reglas: `duracionHoras` solo admite **2, 8 o 24**. El depósito es el **5 %**
-del precio de salida y se descuenta del oro. El ítem queda retenido y
-desaparece del inventario mientras la subasta está activa.
-`precioCompraDirecta` es opcional.
-
-### Pujar
+#### Pujar
+**De qué se encarga:** descuenta el oro de la oferta; si otro postor la supera,
+el oro se devuelve. La puja mínima es la actual + 0.01.
 
 ```bash
 curl -s -X POST "$API/auctions/2/bids" \
@@ -295,48 +343,45 @@ curl -s -X POST "$API/auctions/2/bids" \
   -d '{"monto": 150}' | jq
 ```
 
-La puja mínima es la actual + 0.01. El oro se descuenta al ofertar y se
-reembolsa si otro postor supera la oferta. El vendedor no puede pujar en su
-propia subasta (en el seed, la subasta 2 es de Aracely).
-
-### Comprar ya
+#### Comprar ya
+**De qué se encarga:** cierra la subasta al precio de compra directa y deja el
+ítem y el oro pagado en el correo del comprador.
 
 ```bash
 curl -s -X POST "$API/auctions/1/buy" \
   -H "Authorization: Bearer $ARACELY" | jq
 ```
 
-Cierra la subasta al instante si tiene compra directa. El ítem y el oro pagado
-llegan por correo.
-
-### Ver oro y movimientos
+#### Ver oro y movimientos
+**De qué se encarga:** muestra oro disponible, oro comprometido en pujas y el
+historial de movimientos.
 
 ```bash
 curl -s "$API/wallets/me" -H "Authorization: Bearer $ARACELY" | jq
+
 curl -s "$API/wallets/me/entries?pagina=1&tamano=10" \
   -H "Authorization: Bearer $ARACELY" | jq
 ```
 
-`oro` es el disponible, `oroComprometido` la suma de pujas activas y
-`oroTotal` la suma de ambos.
-
-### Correo y cobro
+#### Ver el correo
+**De qué se encarga:** lista los correos pendientes y cobrados del personaje.
 
 ```bash
-# Ver el buzón
 curl -s "$API/users/me/mail" -H "Authorization: Bearer $ARACELY" | jq
+```
 
-# Cobrar el correo con id 2
+#### Cobrar un correo
+**De qué se encarga:** acredita el oro y/o pasa el ítem al inventario. Usar el
+`id` real que devuelve la lista.
+
+```bash
 curl -s -X POST "$API/users/me/mail/2/claim" \
   -H "Authorization: Bearer $ARACELY" | jq
 ```
 
-El cobro acredita el oro y/o pasa el ítem al inventario. Usar el `id` real que
-devuelve la lista, no un número fijo.
-
-### Cancelar una subasta propia
-
-Primero se listan las publicaciones y se elige una `activa`:
+#### Cancelar una subasta propia
+**De qué se encarga:** reembolsa las pujas activas y devuelve el ítem al
+inventario. Usar el `id` de una subasta activa propia.
 
 ```bash
 curl -s "$API/users/me/auctions" -H "Authorization: Bearer $LUIS" | jq
@@ -345,13 +390,13 @@ curl -s -X POST "$API/auctions/4/cancel" \
   -H "Authorization: Bearer $LUIS" | jq
 ```
 
-El `4` es un ejemplo: usar el `id` real de una subasta activa propia.
-Devuelve el ítem al inventario y reembolsa las pujas activas.
-
-### Mis actividades
+#### Ver actividades
+**De qué se encarga:** muestra las subastas en las que el personaje participó y
+las que publicó.
 
 ```bash
 curl -s "$API/users/me/bids" -H "Authorization: Bearer $ARACELY" | jq
+
 curl -s "$API/users/me/auctions" -H "Authorization: Bearer $LUIS" | jq
 ```
 

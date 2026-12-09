@@ -565,33 +565,62 @@ Detalle completo en [`docs/integracion_wow.md`](docs/integracion_wow.md).
 
 ---
 
+
 ## 13. Manual de operación por terminal
 
-Esta sección reúne los comandos para prender, apagar y operar el proyecto
-completo sin abrir el navegador. Los ejemplos usan los datos de demostración:
-en la API Python, Luis es el personaje `1` y Aracely el `2`; en la aplicación
-.NET, `luis@example.com` y `aracely@example.com` (contraseña `Test1234`).
+Cada operación se presenta con un título, qué hace y el comando para copiar.
+Los ejemplos usan los datos de demostración: en la API Python, Luis es el
+personaje `1` y Aracely el `2`; en la aplicación .NET, `luis@example.com` y
+`aracely@example.com` (contraseña `Test1234`). Los `id` corresponden a un seed
+limpio; si la base ya se usó, reemplazarlos por los que devuelvan las listas.
 
 ### 13.1 Arranque y apagado
 
-#### API de referencia (Python + PostgreSQL)
+#### Prender la API de referencia (Python)
+**De qué se encarga:** levanta PostgreSQL y la API FastAPI en Docker. La primera
+vez ejecuta `init.sql` y el seed automáticamente.
 
 ```bash
 cd proyectoX
-cp .env.example .env          # solo la primera vez
+cp .env.example .env      # solo la primera vez
 docker compose up -d --build
-
-docker compose ps
-curl http://localhost:8002/   # {"status":"running",...}
+curl http://localhost:8002/
 ```
 
-- Swagger: `http://localhost:8002/docs`.
-- Logs: `docker compose logs -f auction-app`.
-- Apagar conservando los datos: `docker compose down`.
-- Apagar y borrar la base (el próximo arranque vuelve a ejecutar `init.sql` y
-  `sql/02_seed.sql`): `docker compose down -v`.
+#### Apagar la API de referencia
+**De qué se encarga:** detiene los contenedores y conserva los datos de la base.
 
-#### Aplicación .NET SubastaYa
+```bash
+docker compose down
+```
+
+#### Apagar y borrar la base de la API Python
+**De qué se encarga:** detiene todo y elimina el volumen; el próximo arranque
+vuelve a crear el esquema y los datos de demostración.
+
+```bash
+docker compose down -v
+```
+
+#### Ver los logs de la API Python
+**De qué se encarga:** muestra en vivo los mensajes de la API para diagnosticar
+errores.
+
+```bash
+docker compose logs -f auction-app
+```
+
+#### Reiniciar la base de la API Python
+**De qué se encarga:** borra los datos y deja la base como recién creada.
+
+```bash
+docker compose down -v
+docker compose up -d --build
+```
+
+#### Prender la aplicación .NET
+**De qué se encarga:** levanta PostgreSQL, aplica la migración y arranca la API
+en el puerto 5093.
 
 ```bash
 cd proyectoX/subastaya
@@ -606,24 +635,48 @@ dotnet run --project src/SubastaYa.Api --no-launch-profile \
   --urls http://127.0.0.1:5093
 ```
 
-En otra terminal, el frontend:
+#### Servir el frontend .NET
+**De qué se encarga:** publica el sitio estático en `http://127.0.0.1:5500`
+para usarlo desde el navegador.
 
 ```bash
 cd proyectoX/subastaya/frontend
 python3 -m http.server 5500 --bind 127.0.0.1
 ```
 
-- API y Swagger: `http://127.0.0.1:5093/swagger`.
-- Apagar: `Ctrl+C` en cada terminal y `docker compose stop db`.
-- Después de cambiar código: `dotnet build SubastaYa.sln` y reiniciar la API.
-- Reiniciar la base: detener la API, ejecutar
-  `docker exec subastaya-db psql -U subastaya -d subastaya -c 'DROP SCHEMA public CASCADE; CREATE SCHEMA public;'`,
-  `dotnet ef database update ...` y volver a arrancar (el seed se carga solo).
+#### Apagar la aplicación .NET
+**De qué se encarga:** detiene la API y el frontend, y apaga la base sin borrar
+los datos.
 
-#### Servidor WoW
+```bash
+# Ctrl+C en las terminales de la API y del frontend
+docker compose stop db
+```
 
-La configuración desplegada vive en `~/preyecro_docker/azerothcore-wotlk`; la
-parte custom versionada está en `wow-server/`.
+#### Recompilar la aplicación .NET
+**De qué se encarga:** compila los tres proyectos después de cambiar código.
+
+```bash
+cd proyectoX/subastaya
+dotnet build SubastaYa.sln
+```
+
+#### Reiniciar la base .NET
+**De qué se encarga:** vacía el esquema; al volver a arrancar la API se aplica
+la migración y se carga el seed.
+
+```bash
+# con la API detenida
+docker exec subastaya-db psql -U subastaya -d subastaya \
+  -c 'DROP SCHEMA public CASCADE; CREATE SCHEMA public;'
+
+dotnet ef database update -p src/SubastaYa.Infrastructure -s src/SubastaYa.Api
+```
+
+#### Prender el servidor WoW
+**De qué se encarga:** levanta la base MySQL, el login y el mundo. La
+configuración desplegada está en `~/preyecro_docker/azerothcore-wotlk`; la parte
+custom versionada está en `wow-server/`.
 
 ```bash
 cd ~/preyecro_docker/azerothcore-wotlk
@@ -631,12 +684,27 @@ docker compose up -d ac-database ac-authserver ac-worldserver
 docker compose ps
 ```
 
-- Login `3724` y mundo `8085`, publicados en la IP de Tailscale.
-- Logs: `docker logs -f ac-authserver` y `docker logs -f ac-worldserver`.
-- Apagar: `docker compose stop ac-worldserver ac-authserver`.
-- Apagar todo, incluida la base: `docker compose stop`.
+#### Ver los logs del servidor WoW
+**De qué se encarga:** muestra en vivo el login y el mundo para detectar
+errores de conexión.
 
-Comprobar cuenta y realm:
+```bash
+docker logs -f ac-authserver
+docker logs -f ac-worldserver
+```
+
+#### Apagar el servidor WoW
+**De qué se encarga:** detiene el login y el mundo; la base se puede dejar
+encendida o apagar aparte.
+
+```bash
+cd ~/preyecro_docker/azerothcore-wotlk
+docker compose stop ac-worldserver ac-authserver
+```
+
+#### Comprobar la cuenta NELISA y el realm
+**De qué se encarga:** verifica que la cuenta esté desbloqueada y que el realm
+apunte a la IP y puerto correctos.
 
 ```bash
 PW=$(grep DOCKER_DB_ROOT_PASSWORD .env | cut -d= -f2-)
@@ -645,9 +713,12 @@ docker exec ac-database mysql -uroot -p"$PW" -e \
    SELECT name,address,port,flag FROM acore_auth.realmlist;"
 ```
 
-`flag=0` significa **en línea**. Si aparece `2` (offline):
+#### Corregir el realm si aparece offline
+**De qué se encarga:** pone el realm en línea (`flag=0`) y reinicia el login.
+El valor `2` significa offline.
 
 ```bash
+PW=$(grep DOCKER_DB_ROOT_PASSWORD .env | cut -d= -f2-)
 docker exec ac-database mysql -uroot -p"$PW" -e \
   "UPDATE acore_auth.realmlist SET flag=0 WHERE id=1;"
 docker restart ac-authserver
@@ -655,43 +726,80 @@ docker restart ac-authserver
 
 ### 13.2 Operar la API Python (puerto 8002)
 
-Las respuestas devuelven los importes como texto (`"100.00"`). Los
-identificadores de los ejemplos corresponden al seed; si la base ya tiene otros
-registros, consultarlos antes con `GET /auth/characters` y
-`GET /inventory/items`.
-
-#### Buscar ítems y subastas
+#### Ver el catálogo de ítems
+**De qué se encarga:** lista todos los ítems con rareza, nivel requerido y
+precio base.
 
 ```bash
-# Catálogo completo de ítems
 curl -s http://localhost:8002/inventory/items | jq
+```
 
-# Buscar por nombre y ordenar
+#### Buscar subastas por nombre
+**De qué se encarga:** busca coincidencias por nombre de ítem y permite ordenar
+el resultado.
+
+```bash
 curl -s "http://localhost:8002/auctions/?q=espada&sort=precio_asc" | jq
-curl -s "http://localhost:8002/auctions/?q=tela&sort=tiempo" | jq
+```
 
-# Filtrar por vendedor o por comprador (ids de personaje)
+#### Filtrar por vendedor o comprador
+**De qué se encarga:** muestra las subastas publicadas por un personaje o en
+las que participó como comprador.
+
+```bash
 curl -s "http://localhost:8002/auctions/?id_vendedor=1" | jq
 curl -s "http://localhost:8002/auctions/?id_comprador=2" | jq
+```
 
-# Solo ítems que el personaje puede usar según su nivel
+#### Filtrar ítems usables
+**De qué se encarga:** descarta las subastas cuyo nivel requerido supera al del
+personaje.
+
+```bash
 curl -s "http://localhost:8002/auctions/?usable=true&id_personaje=2" | jq
+```
 
-# Detalle, pujas, inventario, personajes y correo
+#### Ver el detalle de una subasta
+**De qué se encarga:** muestra estado, precio actual, ganador y tiempo
+restante.
+
+```bash
 curl -s http://localhost:8002/auctions/1 | jq
+```
+
+#### Ver el historial de pujas
+**De qué se encarga:** lista las ofertas de una subasta con comprador, monto,
+estado y fecha.
+
+```bash
 curl -s http://localhost:8002/auctions/1/bids | jq
+```
+
+#### Ver el inventario de un personaje
+**De qué se encarga:** muestra los ítems y cantidades que tiene un personaje.
+
+```bash
 curl -s http://localhost:8002/inventory/characters/1 | jq
+```
+
+#### Ver los personajes y su oro
+**De qué se encarga:** lista los personajes con nivel, clase y oro disponible.
+
+```bash
 curl -s http://localhost:8002/auth/characters | jq
+```
+
+#### Ver el correo de un personaje
+**De qué se encarga:** muestra los correos generados por compras, ventas,
+expiraciones y devoluciones.
+
+```bash
 curl -s http://localhost:8002/mail/2 | jq
 ```
 
-Valores de `sort`: `precio_asc`, `precio_desc`, `rareza`, `nivel`, `tiempo` y
-`vendedor`.
-
-#### Vender (publicar)
-
-Luis (personaje `1`) publica 1 Tela de lino (ítem `3`) con salida 10 y compra
-directa 25:
+#### Vender (publicar una subasta)
+**De qué se encarga:** retiene el ítem del inventario, cobra el depósito del
+5 % del precio de salida y publica la subasta.
 
 ```bash
 curl -s -X POST http://localhost:8002/auctions/ \
@@ -706,10 +814,9 @@ curl -s -X POST http://localhost:8002/auctions/ \
   }' | jq
 ```
 
-El ítem debe estar en el inventario; se retiene al publicar y se cobra un
-depósito del **5 %** del precio de salida. `precio_compra_directa` es opcional.
-
 #### Pujar
+**De qué se encarga:** retiene el oro de la oferta y reembolsa a los postores
+superados. La puja mínima es la actual + 0.01.
 
 ```bash
 curl -s -X POST http://localhost:8002/auctions/2/bids \
@@ -717,10 +824,9 @@ curl -s -X POST http://localhost:8002/auctions/2/bids \
   -d '{"id_comprador": 2, "monto": 10.01}' | jq
 ```
 
-La puja mínima es la actual + 0.01. El oro se retiene y se devuelve si otro
-postor supera la oferta.
-
 #### Comprar ya
+**De qué se encarga:** cierra la subasta al instante al precio de compra
+directa y genera el correo del comprador.
 
 ```bash
 curl -s -X POST http://localhost:8002/auctions/2/buy \
@@ -729,14 +835,16 @@ curl -s -X POST http://localhost:8002/auctions/2/buy \
 ```
 
 #### Cerrar una subasta vencida
+**De qué se encarga:** adjudica la puja ganadora o marca la subasta como
+expirada, y genera el correo correspondiente.
 
 ```bash
 curl -s -X POST http://localhost:8002/auctions/1/close | jq
 ```
 
-Devuelve la puja ganadora o `null` si expiró sin ofertas, y genera el correo.
-
 #### Cancelar una subasta propia
+**De qué se encarga:** reembolsa las pujas activas y devuelve el ítem al
+inventario del vendedor.
 
 ```bash
 curl -s -X POST http://localhost:8002/auctions/2/cancel \
@@ -744,16 +852,14 @@ curl -s -X POST http://localhost:8002/auctions/2/cancel \
   -d '{"id_vendedor": 1}' | jq
 ```
 
-Reembolsa las pujas activas y devuelve el ítem al inventario.
-
 > En esta API de referencia el correo es de solo lectura: sirve para verificar
-> la entrega. La aplicación .NET sí permite cobrarlo desde la web o la API.
+> la entrega. La aplicación .NET sí permite cobrarlo.
 
 ### 13.3 Operar la aplicación .NET (puerto 5093)
 
-Primero se guardan los tokens de la sesión actual de la terminal. Los `id` de
-los ejemplos corresponden a un seed limpio: si la base ya se usó, reemplazarlos
-por los que devuelvan las listas (por ejemplo, `GET /auctions`).
+#### Iniciar sesión y guardar los tokens
+**De qué se encarga:** obtiene el JWT de Luis y de Aracely para autenticar los
+demás comandos.
 
 ```bash
 API=http://localhost:5093/api/v1
@@ -767,76 +873,153 @@ ARACELY=$(curl -s -X POST "$API/auth/sessions" \
   -d '{"email":"aracely@example.com","password":"Test1234"}' | jq -r .token)
 ```
 
-```bash
-# Catálogo y búsqueda
-curl -s "$API/items" | jq
-curl -s "$API/auctions?busqueda=espada&estado=activa" | jq
-curl -s "$API/auctions?rareza=raro&precioMax=3000&orden=precio_asc" | jq
+#### Ver el catálogo de ítems
+**De qué se encarga:** lista los ítems con rareza, nivel y precio base.
 
-# Inventario y publicación
+```bash
+curl -s "$API/items" | jq
+```
+
+#### Buscar subastas
+**De qué se encarga:** busca por nombre y filtra por estado.
+
+```bash
+curl -s "$API/auctions?busqueda=espada&estado=activa" | jq
+```
+
+#### Filtrar por rareza y precio
+**De qué se encarga:** filtra el catálogo por rareza y rango de precio, con
+orden configurable.
+
+```bash
+curl -s "$API/auctions?rareza=raro&precioMax=3000&orden=precio_asc" | jq
+```
+
+#### Ver el inventario propio
+**De qué se encarga:** muestra los ítems disponibles del personaje autenticado.
+
+```bash
 curl -s "$API/users/me/inventory" -H "Authorization: Bearer $LUIS" | jq
+```
+
+#### Vender (publicar una subasta)
+**De qué se encarga:** descuenta el depósito del 5 % del precio de salida,
+retiene el ítem y publica la subasta.
+
+```bash
 curl -s -X POST "$API/auctions" -H "Authorization: Bearer $LUIS" \
   -H 'Content-Type: application/json' \
   -d '{"idItem":3,"cantidad":1,"precioSalida":200,
        "precioCompraDirecta":400,"duracionHoras":24}' | jq
-
-# Pujar y comprar
-curl -s -X POST "$API/auctions/2/bids" -H "Authorization: Bearer $LUIS" \
-  -H 'Content-Type: application/json' -d '{"monto":150}' | jq
-curl -s -X POST "$API/auctions/1/buy" -H "Authorization: Bearer $ARACELY" | jq
-
-# Oro, correo y cobro
-curl -s "$API/wallets/me" -H "Authorization: Bearer $ARACELY" | jq
-curl -s "$API/users/me/mail" -H "Authorization: Bearer $ARACELY" | jq
-curl -s -X POST "$API/users/me/mail/2/claim" \
-  -H "Authorization: Bearer $ARACELY" | jq
-
-# Cancelar una subasta propia y ver actividades
-curl -s "$API/users/me/auctions" -H "Authorization: Bearer $LUIS" | jq
-curl -s -X POST "$API/auctions/4/cancel" -H "Authorization: Bearer $LUIS" | jq
-curl -s "$API/users/me/bids" -H "Authorization: Bearer $ARACELY" | jq
 ```
 
-El `4` de la cancelación es solo un ejemplo: usar el `id` de una subasta
-`activa` propia. Lo mismo vale para el `2` del cobro de correo: usar el `id`
-real que devuelve `GET /users/me/mail`.
+#### Pujar
+**De qué se encarga:** descuenta el oro de la oferta; si otro postor supera la
+puja, el oro se devuelve.
 
-Filtros de `/auctions`: `busqueda`, `estado`, `rareza`, `precioMin`,
-`precioMax`, `idVendedor`, `idComprador`, `idPersonaje`, `usable`, `orden`,
-`pagina` y `tamano`. Duraciones válidas: **2, 8 o 24 horas**. El detalle
-completo de rutas y reglas está en
-[`subastaya/README.md`](subastaya/README.md).
+```bash
+curl -s -X POST "$API/auctions/2/bids" -H "Authorization: Bearer $LUIS" \
+  -H 'Content-Type: application/json' -d '{"monto":150}' | jq
+```
+
+#### Comprar ya
+**De qué se encarga:** cierra la subasta al precio de compra directa y deja el
+ítem y el oro pagado en el correo del comprador.
+
+```bash
+curl -s -X POST "$API/auctions/1/buy" -H "Authorization: Bearer $ARACELY" | jq
+```
+
+#### Ver oro y movimientos
+**De qué se encarga:** muestra oro disponible, oro comprometido en pujas y el
+historial de movimientos.
+
+```bash
+curl -s "$API/wallets/me" -H "Authorization: Bearer $ARACELY" | jq
+curl -s "$API/wallets/me/entries?pagina=1&tamano=10" \
+  -H "Authorization: Bearer $ARACELY" | jq
+```
+
+#### Ver el correo
+**De qué se encarga:** lista los correos pendientes y cobrados del personaje.
+
+```bash
+curl -s "$API/users/me/mail" -H "Authorization: Bearer $ARACELY" | jq
+```
+
+#### Cobrar un correo
+**De qué se encarga:** acredita el oro y/o pasa el ítem al inventario. Usar el
+`id` real que devuelve la lista.
+
+```bash
+curl -s -X POST "$API/users/me/mail/2/claim" \
+  -H "Authorization: Bearer $ARACELY" | jq
+```
+
+#### Cancelar una subasta propia
+**De qué se encarga:** reembolsa las pujas activas y devuelve el ítem al
+inventario. Usar el `id` de una subasta activa propia.
+
+```bash
+curl -s "$API/users/me/auctions" -H "Authorization: Bearer $LUIS" | jq
+curl -s -X POST "$API/auctions/4/cancel" -H "Authorization: Bearer $LUIS" | jq
+```
+
+#### Ver actividades
+**De qué se encarga:** muestra las subastas en las que el personaje participó y
+las que publicó.
+
+```bash
+curl -s "$API/users/me/bids" -H "Authorization: Bearer $ARACELY" | jq
+curl -s "$API/users/me/auctions" -H "Authorization: Bearer $LUIS" | jq
+```
 
 ### 13.4 Consultas SQL de solo lectura
 
-```bash
-# API Python (PostgreSQL 5433)
-docker exec -it proyectoX-db psql -U wow_auction_user -d wow_auctions
+#### Entrar a la base de la API Python
+**De qué se encarga:** abre `psql` sobre el PostgreSQL del puerto 5433.
 
-# Aplicación .NET (PostgreSQL 5432)
+```bash
+docker exec -it proyectoX-db psql -U wow_auction_user -d wow_auctions
+```
+
+#### Entrar a la base de la aplicación .NET
+**De qué se encarga:** abre `psql` sobre el PostgreSQL del puerto 5432.
+
+```bash
 docker exec -it subastaya-db psql -U subastaya -d subastaya
 ```
 
+#### Buscar subastas por ítem
+**De qué se encarga:** consulta las subastas activas cuyo nombre coincide.
+
 ```sql
--- Buscar subastas activas por nombre de ítem
 SELECT s.id_subasta, i.nombre, s.estado, s.precio_salida, s.fecha_fin
 FROM subasta s
 JOIN item i ON i.id_item = s.id_item
 WHERE s.estado = 'activa' AND i.nombre ILIKE '%espada%';
+```
 
--- Pujas de una subasta
+#### Ver las pujas de una subasta
+**De qué se encarga:** lista las ofertas con comprador, monto y estado.
+
+```sql
 SELECT p.id_puja, per.nombre, p.monto, p.estado, p.fecha
 FROM puja p
 JOIN personaje per ON per.id_personaje = p.id_comprador
 WHERE p.id_subasta = 1
 ORDER BY p.fecha DESC;
+```
 
--- Oro por personaje
+#### Ver el oro por personaje
+**De qué se encarga:** muestra el saldo disponible de cada personaje.
+
+```sql
 SELECT id_personaje, nombre, oro FROM personaje ORDER BY id_personaje;
 ```
 
-Salir de `psql` con `\q`. Conviene usar SQL **solo para leer**: si se escribe a
-mano se saltean el depósito, la comisión, el escrow y la generación de correo.
+Salir de `psql` con `\q`. Usar SQL **solo para leer**: si se escribe a mano se
+saltean el depósito, la comisión, el escrow y la generación de correo.
 
 ### 13.5 Errores comunes
 
