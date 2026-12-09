@@ -167,6 +167,8 @@ proyectoX/
 │           ├── domain/
 │           ├── infrastructure/
 │           └── presentation/
+├── scripts/
+│   └── demo_subastas.py         # demostración completa por terminal
 ├── tests/                       # 44 pruebas en 5 archivos + __init__.py
 │   ├── test_auth.py
 │   ├── test_auction.py
@@ -910,3 +912,19 @@ saltean el depósito, la comisión, el escrow y la generación de correo.
 | `No valid realms specified` | `realmlist.flag` en `2`: corregirlo a `0` y reiniciar `ac-authserver`. |
 | La web no refleja un cambio | Recargar con `Ctrl+F5`; el contenedor recarga `src/` automáticamente. |
 | La web queda en la pantalla de acceso | El token venció o se borró: iniciar sesión de nuevo. |
+
+### 13.6 Demostración completa en vivo
+
+#### Ejecutar todos los flujos desde la terminal
+**De qué se encarga:** enciende el servidor, ejecuta las 44 pruebas y recorre
+catálogo, qué está en venta, tiempo restante, publicación, pujas, reembolso,
+compra directa, correo, cancelación y expiración, mostrando cada resultado en
+pantalla.
+
+```bash
+python3 scripts/demo_subastas.py --reset
+```
+
+`--reset` elimina el volumen de PostgreSQL y parte del seed limpio; sin esa
+opción se conserva la base actual. `--rapido` omite las pausas de demostración.
+Al terminar, la web queda disponible en `http://localhost:8002/ui/`.
