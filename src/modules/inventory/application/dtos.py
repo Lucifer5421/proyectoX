@@ -1,7 +1,7 @@
 # ============================================================================
 # MÓDULO: inventory  |  CAPA: application  |  ARCHIVO: dtos.py
 # QUÉ HACE: Contratos de datos (DTO) de salida del módulo inventory (catálogo e inventario).
-# DETALLE: clases: ItemOut, InventarioOut
+# DETALLE: clases: ItemOut, InventarioOut, InventarioDetalleOut
 # ============================================================================
 """Contratos de datos (DTO) de salida del módulo inventory (catálogo e inventario)."""
 
@@ -26,4 +26,15 @@ class InventarioOut(BaseModel):
     id_inventario: int
     id_personaje: int
     id_item: int
+    cantidad: int
+
+
+class InventarioDetalleOut(BaseModel):
+    """Inventario propio con los datos del catálogo ya resueltos."""
+
+    id_item: int
+    nombre: str
+    rareza: str
+    nivel_requerido: int
+    precio_base: Decimal
     cantidad: int

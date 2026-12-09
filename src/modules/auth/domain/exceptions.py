@@ -1,7 +1,8 @@
 # ============================================================================
 # MÓDULO: auth  |  CAPA: domain  |  ARCHIVO: exceptions.py
 # QUÉ HACE: Excepciones de negocio del módulo auth.
-# DETALLE: clases: AuthError, JugadorNoEncontrado, PersonajeNoEncontrado, FondosInsuficientes
+# DETALLE: clases: AuthError, JugadorNoEncontrado, PersonajeNoEncontrado,
+#          FondosInsuficientes, CuentaYaExiste, CredencialesInvalidas
 # ============================================================================
 """Excepciones de negocio del módulo auth."""
 
@@ -20,3 +21,11 @@ class PersonajeNoEncontrado(AuthError):
 
 class FondosInsuficientes(AuthError):
     pass
+
+
+class CuentaYaExiste(AuthError):
+    """El correo o el nombre del personaje ya están registrados."""
+
+
+class CredencialesInvalidas(AuthError):
+    """El correo o la contraseña no coinciden con una cuenta."""

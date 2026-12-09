@@ -9,7 +9,7 @@
 en entidades de dominio y consultan PostgreSQL. No contienen SQL crudo."""
 
 from decimal import Decimal
-from typing import List
+from typing import List, Optional
 
 from sqlalchemy.orm import Session
 
@@ -67,3 +67,13 @@ class CorreoRepositoryImpl(CorreoRepository):
             .all()
         )
         return [_correo(row) for row in rows]
+
+    def obtener(self, id_correo: int) -> Optional[Correo]:
+        row = self.session.get(db.CorreoModel, id_correo)
+        return _correo(row) if row else None
+
+    def actualizar_estado(self, id_correo: int, estado: str) -> None:
+        row = self.session.get(db.CorreoModel, id_correo)
+        if row:
+            row.estado = estado
+            self.session.commit()

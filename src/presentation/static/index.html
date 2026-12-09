@@ -1,0 +1,179 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Subastas WoW · ProyectoX</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="/ui/">
+      <span class="brand-mark">⚔</span>
+      <span>Subastas <b>WoW</b></span>
+    </a>
+    <div id="userBox" class="user-box hidden">
+      <span id="userName" class="user-name"></span>
+      <span id="userGold" class="gold-pill">0.00 oro</span>
+      <button id="logoutBtn" class="btn btn-ghost" type="button">Salir</button>
+    </div>
+  </header>
+
+  <main class="shell">
+    <!-- ===================== Acceso ===================== -->
+    <section id="authView" class="auth-view">
+      <div class="auth-card">
+        <p class="eyebrow">Casa de subastas</p>
+        <h1>Compra, vende y puja con el oro de tu personaje</h1>
+        <p class="muted">
+          Un solo lugar para publicar ítems, seguir tus pujas y cobrar el correo.
+        </p>
+
+        <div class="segmented" role="tablist">
+          <button class="seg-btn active" data-auth-tab="login" type="button">Entrar</button>
+          <button class="seg-btn" data-auth-tab="register" type="button">Crear cuenta</button>
+        </div>
+
+        <form id="loginForm" class="form">
+          <label>Correo
+            <input id="loginEmail" type="email" value="luis@example.com" autocomplete="email" required>
+          </label>
+          <label>Contraseña
+            <input id="loginPassword" type="password" value="Test1234" autocomplete="current-password" required>
+          </label>
+          <button class="btn btn-primary" type="submit">Iniciar sesión</button>
+        </form>
+
+        <form id="registerForm" class="form hidden">
+          <label>Nombre de la cuenta
+            <input id="registerName" type="text" placeholder="Tu nombre" required>
+          </label>
+          <label>Correo
+            <input id="registerEmail" type="email" placeholder="tu@correo.com" autocomplete="email" required>
+          </label>
+          <label>Contraseña
+            <input id="registerPassword" type="password" placeholder="Mínimo 6 caracteres" autocomplete="new-password" minlength="6" required>
+          </label>
+          <div class="row">
+            <label>Nombre del personaje
+              <input id="registerCharacter" type="text" placeholder="Ej. Thrall" required>
+            </label>
+            <label>Nivel
+              <input id="registerLevel" type="number" value="1" min="1" required>
+            </label>
+          </div>
+          <label>Clase
+            <input id="registerClass" type="text" value="Aventurero" maxlength="30">
+          </label>
+          <button class="btn btn-primary" type="submit">Crear cuenta y entrar</button>
+        </form>
+
+        <p id="authError" class="error"></p>
+        <p class="hint">
+          Demo: <b>luis@example.com</b> o <b>aracely@example.com</b> ·
+          contraseña <b>Test1234</b>. Las cuentas nuevas reciben 1000 de oro.
+        </p>
+      </div>
+    </section>
+
+    <!-- ===================== Aplicación ===================== -->
+    <section id="appView" class="app-view hidden">
+      <div class="stats">
+        <article class="stat">
+          <span>Oro disponible</span>
+          <strong id="statGold">0.00</strong>
+        </article>
+        <article class="stat">
+          <span>Retenido en pujas</span>
+          <strong id="statLocked">0.00</strong>
+        </article>
+        <article class="stat">
+          <span>Total</span>
+          <strong id="statTotal">0.00</strong>
+        </article>
+        <article class="stat">
+          <span>Correos pendientes</span>
+          <strong id="statMail">0</strong>
+        </article>
+      </div>
+
+      <nav id="mainTabs" class="tabs">
+        <button class="tab active" data-tab="market" type="button">Subastas</button>
+        <button class="tab" data-tab="publish" type="button">Publicar</button>
+        <button class="tab" data-tab="myAuctions" type="button">Mis publicaciones</button>
+        <button class="tab" data-tab="myBids" type="button">Mis pujas</button>
+        <button class="tab" data-tab="inventory" type="button">Inventario</button>
+        <button class="tab" data-tab="mail" type="button">Correo</button>
+      </nav>
+
+      <section id="tab-market" class="panel">
+        <div class="toolbar">
+          <input id="searchInput" type="search" placeholder="Buscar por nombre (ej. espada)">
+          <select id="sortSelect">
+            <option value="">Cierre próximo</option>
+            <option value="precio_asc">Precio: menor a mayor</option>
+            <option value="precio_desc">Precio: mayor a menor</option>
+            <option value="rareza">Rareza</option>
+            <option value="nivel">Nivel requerido</option>
+          </select>
+          <button id="searchBtn" class="btn" type="button">Buscar</button>
+        </div>
+        <div id="marketList" class="grid"></div>
+      </section>
+
+      <section id="tab-publish" class="panel hidden">
+        <form id="publishForm" class="form card">
+          <h2>Publicar una subasta</h2>
+          <label>Ítem del inventario
+            <select id="publishItem" required></select>
+          </label>
+          <div class="row">
+            <label>Cantidad
+              <input id="publishQuantity" type="number" min="1" value="1" required>
+            </label>
+            <label>Duración
+              <select id="publishDuration">
+                <option value="2">2 horas</option>
+                <option value="8">8 horas</option>
+                <option value="24" selected>24 horas</option>
+              </select>
+            </label>
+          </div>
+          <div class="row">
+            <label>Precio de salida
+              <input id="publishStart" type="number" min="0.01" step="0.01" placeholder="100.00" required>
+            </label>
+            <label>Compra directa (opcional)
+              <input id="publishBuy" type="number" min="0.01" step="0.01" placeholder="250.00">
+            </label>
+          </div>
+          <p class="muted">
+            Al publicar se cobra un depósito del 5 % del precio de salida.
+            Al vender, la casa cobra una comisión del 5 %.
+          </p>
+          <button class="btn btn-primary" type="submit">Publicar subasta</button>
+        </form>
+      </section>
+
+      <section id="tab-myAuctions" class="panel hidden">
+        <div id="myAuctionsList" class="grid"></div>
+      </section>
+
+      <section id="tab-myBids" class="panel hidden">
+        <div id="myBidsList" class="grid"></div>
+      </section>
+
+      <section id="tab-inventory" class="panel hidden">
+        <div id="inventoryList" class="grid"></div>
+      </section>
+
+      <section id="tab-mail" class="panel hidden">
+        <div id="mailList" class="grid"></div>
+      </section>
+    </section>
+  </main>
+
+  <div id="toast" class="toast hidden" role="status"></div>
+  <script src="app.js"></script>
+</body>
+</html>

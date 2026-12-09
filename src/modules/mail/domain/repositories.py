@@ -6,7 +6,7 @@
 """Contratos de repositorio del módulo mail."""
 
 from abc import ABC, abstractmethod
-from typing import List
+from typing import List, Optional
 
 from src.modules.mail.domain.models import Correo
 
@@ -22,4 +22,14 @@ class CorreoRepository(ABC):
     @abstractmethod
     def listar_por_destinatario(self, id_destinatario: int) -> List[Correo]:
         """Devuelve el correo de un personaje, del más reciente al más viejo."""
+        ...
+
+    @abstractmethod
+    def obtener(self, id_correo: int) -> Optional[Correo]:
+        """Busca un correo por su identificador."""
+        ...
+
+    @abstractmethod
+    def actualizar_estado(self, id_correo: int, estado: str) -> None:
+        """Cambia el estado de un correo (pendiente, leido, cobrado, devuelto)."""
         ...

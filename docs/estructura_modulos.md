@@ -46,14 +46,16 @@ src/modules/
 
 | Módulo | Contenido | Tablas del modelo 2.1 |
 |---|---|---|
-| `auth` | Cuentas y personajes | `jugador`, `personaje` |
+| `auth` | Cuentas, personajes y credenciales | `jugador`, `personaje` (+ `auth_credencial`) |
 | `inventory` | Catálogo e inventario | `item`, `inventario` |
 | `auction` | Subastas y pujas | `subasta`, `puja` |
 | `finance` | Movimientos económicos | `deposito`, `comision`, `transaccion` |
 | `mail` | Entrega por correo | `correo` |
 
 Las 10 tablas del modelo 2.1 quedan asignadas a un módulo, sin tablas huérfanas
-y sin módulos vacíos.
+y sin módulos vacíos. `auth_credencial` es una tabla técnica de la aplicación
+web: guarda el hash PBKDF2 de la contraseña y no altera las diez tablas del
+modelo.
 
 ## 2. Relaciones del modelo 2.1
 
@@ -93,6 +95,12 @@ Los módulos con API (`auth`, `inventory`, `auction`, `mail`) tienen esta forma:
 └── presentation/
     └── router.py
 ```
+
+`auth` añade `presentation/dependencies.py` (dependencia del JWT),
+`presentation/me_router.py` (panel `/users/me`) e
+`infrastructure/bootstrap.py` (credenciales de demostración). La web se sirve
+desde `src/presentation/static/` con `index.html`, `styles.css` y `app.js`;
+`src/core/security.py` contiene el hash de contraseñas y la firma del token.
 
 `finance` es un módulo **interno**: no expone endpoints propios, por eso no
 tiene `presentation/router.py` ni DTOs. Su servicio (`FinanceService`) se usa
@@ -144,6 +152,8 @@ auth/
 - `presentation` depende de `application` y expone la API REST.
 - La comunicación entre módulos se hace por servicios de aplicación:
   `AuthService`, `InventoryService`, `FinanceService` y `MailService`.
+- `AuthService` centraliza cuentas, credenciales y oro del personaje;
+  `MailService` entrega el ítem u oro al cobrar un correo.
 
 ## 5. Adaptadores externos
 
@@ -171,7 +181,8 @@ la comunicación con AzerothCore.
 - `src/main.py` importa los `models_db.py` en orden de llaves foráneas:
   `auth`, `inventory`, `auction`, `finance` y `mail`.
 - `src/main.py` registra los routers de `auth`, `inventory`, `auction` y
-  `mail`. `finance` no se registra porque no tiene endpoints propios.
+  `mail`; además registra el panel `/users/me` y monta la web en `/ui`.
+  `finance` no se registra porque no tiene endpoints propios.
 
 ## 7. Checklist modelo 2.1 → módulo → DDL
 
@@ -187,6 +198,7 @@ la comunicación con AzerothCore.
 | `comision` | `finance` | `finance · COMISION` | ✅ |
 | `transaccion` | `finance` | `finance · TRANSACCION` | ✅ |
 | `correo` | `mail` | `mail · CORREO` | ✅ |
+| `auth_credencial` (técnica) | `auth` | `auth · AUTH_CREDENCIAL` | ✅ |
 
 Las columnas `wow_account_id`, `wow_guid` y `wow_entry` son columnas técnicas
 de la integración de solo lectura con AzerothCore. No forman parte del modelo

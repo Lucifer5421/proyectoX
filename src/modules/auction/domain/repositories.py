@@ -25,6 +25,10 @@ class SubastaRepository(ABC):
         ...
 
     @abstractmethod
+    def listar_por_vendedor(self, id_vendedor: int) -> List[Subasta]:
+        ...
+
+    @abstractmethod
     def actualizar(self, subasta: Subasta) -> Subasta:
         ...
 
@@ -36,6 +40,10 @@ class PujaRepository(ABC):
 
     @abstractmethod
     def listar_por_subasta(self, id_subasta: int) -> List[Puja]:
+        ...
+
+    @abstractmethod
+    def listar_por_comprador(self, id_comprador: int) -> List[Puja]:
         ...
 
     @abstractmethod

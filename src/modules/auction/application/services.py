@@ -112,6 +112,12 @@ class AuctionService:
             )
         if subasta.estado != EstadoSubasta.ACTIVA:
             raise SubastaCerrada("La subasta no está activa.")
+        if subasta.tiempo_restante == 0:
+            raise SubastaCerrada("La subasta ya venció; espera el cierre.")
+        if data.id_comprador == subasta.id_vendedor:
+            raise ValueError(
+                "El vendedor no puede pujar en su propia subasta."
+            )
 
         comprador = self.auth.obtener_personaje(data.id_comprador)
         minimo = subasta.puja_actual + subasta.INCREMENTO_MINIMO
@@ -177,9 +183,15 @@ class AuctionService:
             )
         if subasta.estado != EstadoSubasta.ACTIVA:
             raise SubastaCerrada("La subasta no está activa.")
+        if subasta.tiempo_restante == 0:
+            raise SubastaCerrada("La subasta ya venció; espera el cierre.")
         if subasta.precio_compra_directa is None:
             raise CompraDirectaNoDisponible(
                 "Esta subasta no tiene precio de compra directa."
+            )
+        if data.id_comprador == subasta.id_vendedor:
+            raise ValueError(
+                "El vendedor no puede comprar su propia subasta."
             )
 
         comprador = self.auth.obtener_personaje(data.id_comprador)
@@ -442,6 +454,32 @@ class AuctionService:
             ]
         return pujas
 
+    def billetera(self, id_personaje: int) -> dict:
+        """Oro disponible, oro retenido en pujas activas y total."""
+        personaje = self.auth.obtener_personaje(id_personaje)
+        retenido = sum(
+            (
+                p.monto
+                for p in self.pujas.listar_por_comprador(id_personaje)
+                if p.estado == EstadoPuja.ACTIVA
+            ),
+            Decimal("0"),
+        )
+        return {
+            "id_personaje": id_personaje,
+            "oro": personaje.oro,
+            "oro_retenido": retenido,
+            "oro_total": personaje.oro + retenido,
+        }
+
+    def listar_pujas_de(self, id_personaje: int) -> List[Puja]:
+        """Todas las pujas hechas por un personaje, de la más reciente a la más vieja."""
+        return self.pujas.listar_por_comprador(id_personaje)
+
+    def listar_subastas_de(self, id_personaje: int) -> List[Subasta]:
+        """Todas las publicaciones de un personaje, en cualquier estado."""
+        return self.subastas.listar_por_vendedor(id_personaje)
+
     # ------------------------------------------------------------------
     # Interno
     # ------------------------------------------------------------------
@@ -452,17 +490,14 @@ class AuctionService:
         monto: Decimal,
         tipo: TipoTransaccion,
     ) -> None:
-        """Paga al vendedor, registra comisión y transacción.
+        """Registra la comisión y deja el pago del vendedor en su correo.
 
-        El oro del comprador ya fue retenido al pujar/comprar.
+        El oro del comprador ya fue retenido al pujar/comprar. El vendedor
+        cobra el importe menos la comisión desde `/users/me/mail`.
         """
         comision = (monto * Subasta.COMISION_PORCENTAJE).quantize(
             Decimal("0.01")
         )
-        self.auth.acreditar_oro(
-            subasta.id_vendedor, monto - comision
-        )
-
         self.finance.crear_comision(
             subasta.id_subasta,
             Subasta.COMISION_PORCENTAJE * 100,
@@ -473,4 +508,14 @@ class AuctionService:
             id_comprador=id_comprador,
             monto=monto,
             tipo=tipo,
+        )
+        self.mail.crear_correo(
+            Correo(
+                id_destinatario=subasta.id_vendedor,
+                asunto=(
+                    f"Pago de subasta: item {subasta.id_item} "
+                    f"— {monto - comision} (comisión {comision})"
+                ),
+                oro=monto - comision,
+            )
         )

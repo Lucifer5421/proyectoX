@@ -27,8 +27,9 @@ herramienta de línea de comandos de solo lectura.
 | Modelo | Conceptual, lógico y de módulos en `docs/modelo_subastas_2.1.drawio` (3 páginas) |
 | Base de datos | PostgreSQL 15 con DDL puro en `init.sql` |
 | API | FastAPI en `http://localhost:8002`; documentación interactiva en `/docs` |
+| Web | Interfaz integrada en `http://localhost:8002/ui/` (HTML, CSS y JavaScript) |
 | Stack | Python 3.11, FastAPI, SQLAlchemy 2, PostgreSQL 15, Docker Compose |
-| Entregable | Base de datos, API, documentación técnica y pruebas automatizadas |
+| Entregable | Base de datos, API, web, documentación técnica y pruebas automatizadas |
 
 ---
 
@@ -62,15 +63,21 @@ PostgreSQL
 
 | Módulo | Tablas del modelo 2.1 | Responsabilidad | Superficie pública |
 |---|---|---|---|
-| `auth` | `jugador`, `personaje` | Cuentas, personajes y oro disponible | `/auth` |
+| `auth` | `jugador`, `personaje` (+ `auth_credencial`) | Cuentas, inicio de sesión, personajes, oro y panel del jugador | `/auth` y `/users/me` |
 | `inventory` | `item`, `inventario` | Catálogo de objetos y existencias por personaje | `/inventory` |
 | `auction` | `subasta`, `puja` | Publicación, pujas, compra directa, cierre y cancelación | `/auctions` |
 | `finance` | `deposito`, `comision`, `transaccion` | Depósitos, comisiones y movimientos de oro | Módulo interno, sin endpoints |
-| `mail` | `correo` | Buzón interno del personaje | `/mail` |
+| `mail` | `correo` | Buzón interno del personaje; entrega y cobro | `/mail` y `/users/me/mail` |
 
 `finance` no expone API: `AuctionService` invoca a `FinanceService` al publicar,
 pujar, comprar o cerrar una subasta. La comunicación entre módulos se realiza
 siempre a través de servicios de aplicación.
+
+**Autenticación.** El login usa la tabla técnica `auth_credencial` (hash
+PBKDF2-HMAC-SHA256) sin modificar las diez tablas del modelo 2.1. La API emite
+un JWT firmado con HS256; los endpoints de escritura toman el personaje del
+token y, si no hay token, siguen aceptando el `id` del cuerpo en modo
+demostración.
 
 **Persistencia.** El esquema físico se define en SQL en `init.sql`. SQLAlchemy
 se utiliza en la capa de infraestructura: `models_db.py` mapea cada tabla a una
@@ -131,15 +138,16 @@ proyectoX/
 │   ├── 02_seed.sql              # datos de demostración
 │   └── 03_integracion_wow.sql   # migración y claves técnicas de WoW
 ├── src/
-│   ├── main.py                  # composición de la API
-│   ├── core/                    # configuración y sesión de base de datos
+│   ├── main.py                  # composición de la API y montaje de la web
+│   ├── core/                    # configuración, seguridad y sesión de base de datos
 │   ├── integrations/wow/        # sincronización de solo lectura
+│   ├── presentation/static/     # web: index.html, styles.css y app.js
 │   └── modules/
-│       ├── auth/                # jugador, personaje
+│       ├── auth/                # jugador, personaje y credencial
 │       │   ├── application/     # servicios y DTOs (+ casos_uso-orquestacion.txt)
 │       │   ├── domain/          # entidades y reglas (+ reglas_negocio.txt)
 │       │   ├── infrastructure/  # ORM, repositorios (+ implementacion_tecnica.txt)
-│       │   └── presentation/    # router (+ capa_exposicion.txt)
+│       │   └── presentation/    # routers y dependencia del token (+ capa_exposicion.txt)
 │       ├── inventory/           # item, inventario
 │       │   ├── application/
 │       │   ├── domain/
@@ -159,18 +167,12 @@ proyectoX/
 │           ├── domain/
 │           ├── infrastructure/
 │           └── presentation/
-├── tests/                       # 40 pruebas en 4 archivos + __init__.py
+├── tests/                       # 44 pruebas en 5 archivos + __init__.py
+│   ├── test_auth.py
 │   ├── test_auction.py
 │   ├── test_modules.py
 │   ├── test_structure.py
 │   └── test_wow_sync.py
-├── subastaya/                   # aplicación web .NET adaptada al modelo 2.1
-│   ├── SubastaYa.sln
-│   ├── frontend/                # HTML + Bootstrap + JavaScript
-│   └── src/
-│       ├── SubastaYa.Domain/        # entidades, enums y reglas
-│       ├── SubastaYa.Infrastructure/# EF Core, configuraciones, migración y seed
-│       └── SubastaYa.Api/           # API REST, JWT, SignalR y worker de cierre
 └── wow-server/                  # stack WoW de prueba, sin credenciales
 ```
 
@@ -212,11 +214,11 @@ Decisiones relevantes del modelo:
 `wow_account_id`, `wow_guid` y `wow_entry` son columnas técnicas de la
 integración con AzerothCore; no forman parte del modelo lógico 2.1.
 
-La aplicación web de `subastaya/` agrega una tabla técnica más,
-`auth_credencial`, con una fila por jugador (`id_jugador` único, `password_hash`
-y `fecha_actualizacion`). Guarda el hash de la contraseña de la aplicación sin
-tocar las diez tablas del modelo. Está incluida en `init.sql` y en
-`sql/01_schema.sql`, y la migración de EF Core la crea junto con el resto.
+La web integrada usa una tabla técnica más, `auth_credencial`, con una fila por
+jugador (`id_jugador` único, `password_hash` y `fecha_actualizacion`). Guarda
+el hash de la contraseña de la aplicación sin tocar las diez tablas del modelo.
+Está incluida en `init.sql` y en `sql/01_schema.sql`; el seed crea las
+contraseñas de demostración y la API la completa si el volumen ya existía.
 
 Para abrir el diagrama, usa [diagrams.net](https://app.diagrams.net/) con
 `docs/modelo_subastas_2.1.drawio`. Sus tres páginas son `modelo conceptual
@@ -234,11 +236,16 @@ PNG y PDF. Las versiones de lectura rápida son
 - Cada puja debe superar la actual en al menos **0.01** (1 cobre).
 - El oro de la puja se retiene y se reembolsa al postor superado.
 - La compra directa cierra la subasta y entrega el ítem por correo.
-- Al vencer, gana la puja más alta; el vendedor recibe el importe menos la
-  comisión del **5 %**. Sin pujas, la subasta expira y el ítem se devuelve.
+- Al vencer, gana la puja más alta; el pago del vendedor (importe menos la
+  comisión del **5 %**) llega a su correo. Sin pujas, la subasta expira y el
+  ítem se devuelve.
 - El vendedor puede cancelar una subasta activa: se reembolsan las pujas y el
   ítem vuelve a su inventario.
-- El correo de una compra registra el importe pagado en `oro` y en el asunto.
+- El correo de una compra registra el importe pagado en `oro` y en el asunto;
+  el cobro del correo entrega el ítem u oro y lo marca como `cobrado`.
+- El login valida la contraseña contra `auth_credencial` y emite un JWT; el
+  panel `/users/me` reúne perfil, billetera, inventario, correo, pujas y
+  publicaciones del personaje autenticado.
 - `item.precio_base` equivale al “precio del vendedor” mostrado en la guía.
 - `GET /auctions/` admite búsqueda por nombre (`q`), filtros por vendedor,
   comprador y objetos utilizables según el nivel del personaje, y orden por
@@ -252,23 +259,39 @@ El listado completo está en [`docs/reglas_negocio.md`](docs/reglas_negocio.md).
 
 ## 7. API REST
 
+La documentación interactiva está en `http://localhost:8002/docs`. Los
+endpoints marcados como “sesión” leen el personaje del token
+`Authorization: Bearer <token>`; sin token aceptan el `id` del cuerpo para
+mantener los ejemplos de demostración.
+
 | Método | Ruta | Descripción |
 |---|---|---|
-| `POST` | `/auctions/` | Publicar una subasta. |
-| `GET` | `/auctions/` | Listar activas; admite `q`, `id_vendedor`, `id_comprador`, `id_personaje`, `usable` y `sort`. |
-| `GET` | `/auctions/{id}` | Detalle de una subasta. |
-| `POST` | `/auctions/{id}/bids` | Pujar (mínimo +0.01 sobre la puja actual). |
-| `GET` | `/auctions/{id}/bids` | Listar pujas; admite `id_comprador`. |
-| `POST` | `/auctions/{id}/buy` | Compra directa. |
-| `POST` | `/auctions/{id}/close` | Cerrar una subasta vencida. |
-| `POST` | `/auctions/{id}/cancel` | Cancelar una subasta propia (cuerpo: `id_vendedor`). |
+| `POST` | `/auth/register` | Crear cuenta, personaje y credencial. Devuelve el token. |
+| `POST` | `/auth/sessions` | Iniciar sesión con correo y contraseña. Devuelve el token. |
+| `GET` | `/auth/me` | Cuenta y personaje del token. |
 | `GET` | `/auth/players` | Listar cuentas de jugador. |
 | `GET` | `/auth/characters` | Listar personajes y su oro. |
 | `GET` | `/auth/characters/{id}` | Detalle de un personaje. |
+| `GET` | `/users/me` | Panel del personaje autenticado. |
+| `GET` | `/users/me/wallet` | Oro disponible, retenido en pujas y total. |
+| `GET` | `/users/me/inventory` | Inventario del personaje con datos del catálogo. |
+| `GET` | `/users/me/mail` | Correo del personaje con el nombre del ítem. |
+| `POST` | `/users/me/mail/{id}/claim` | Cobrar un correo (ítem u oro). |
+| `GET` | `/users/me/bids` | Pujas del personaje con datos de la subasta. |
+| `GET` | `/users/me/auctions` | Publicaciones del personaje. |
+| `POST` | `/auctions/` | Publicar una subasta. Sesión o `id_vendedor`. |
+| `GET` | `/auctions/` | Listar activas; admite `q`, `id_vendedor`, `id_comprador`, `id_personaje`, `usable` y `sort`. |
+| `GET` | `/auctions/{id}` | Detalle de una subasta. |
+| `POST` | `/auctions/{id}/bids` | Pujar (mínimo +0.01 sobre la puja actual). Sesión o `id_comprador`. |
+| `GET` | `/auctions/{id}/bids` | Listar pujas; admite `id_comprador`. |
+| `POST` | `/auctions/{id}/buy` | Compra directa. Sesión o `id_comprador`. |
+| `POST` | `/auctions/{id}/close` | Cerrar una subasta vencida. |
+| `POST` | `/auctions/{id}/cancel` | Cancelar una subasta propia. Sesión o `id_vendedor`. |
 | `GET` | `/inventory/items` | Listar el catálogo de ítems. |
 | `GET` | `/inventory/characters/{id}` | Inventario de un personaje. |
-| `GET` | `/mail/{id_personaje}` | Correo de un personaje. |
+| `GET` | `/mail/{id_personaje}` | Correo de un personaje (solo lectura). |
 | `GET` | `/` | Verificación de estado. |
+| `GET` | `/ui/` | Interfaz web integrada. |
 
 Valores aceptados en `sort`: `precio_asc`, `precio_desc`, `rareza`, `nivel`,
 `tiempo` y `vendedor`. Para filtrar objetos utilizables se requiere
@@ -276,13 +299,22 @@ Valores aceptados en `sort`: `precio_asc`, `precio_desc`, `rareza`, `nivel`,
 
 ### Ejemplos
 
-Publicar una subasta (Luis vende Tela de lino, ítem 3):
+Iniciar sesión y guardar el token:
+
+```bash
+TOKEN=$(curl -s -X POST http://localhost:8002/auth/sessions \
+  -H "Content-Type: application/json" \
+  -d '{"email":"luis@example.com","password":"Test1234"}' \
+  | python3 -c 'import sys,json; print(json.load(sys.stdin)["access_token"])')
+```
+
+Publicar una subasta autenticada (Luis vende Tela de lino, ítem 3):
 
 ```bash
 curl -X POST http://localhost:8002/auctions/ \
+  -H "Authorization: Bearer $TOKEN" \
   -H "Content-Type: application/json" \
   -d '{
-    "id_vendedor": 1,
     "id_item": 3,
     "precio_salida": 10,
     "precio_compra_directa": 25,
@@ -291,29 +323,38 @@ curl -X POST http://localhost:8002/auctions/ \
   }'
 ```
 
-Buscar y ordenar:
+Buscar y ordenar (no requiere sesión):
 
 ```bash
 curl "http://localhost:8002/auctions/?q=espada&sort=precio_asc"
 curl "http://localhost:8002/auctions/?usable=true&id_personaje=1"
 ```
 
-Pujar y comprar:
+Pujar y comprar con la sesión de Aracely:
 
 ```bash
-curl -X POST http://localhost:8002/auctions/1/bids \
+ARACELY=$(curl -s -X POST http://localhost:8002/auth/sessions \
   -H "Content-Type: application/json" \
-  -d '{"id_comprador": 2, "monto": 120}'
+  -d '{"email":"aracely@example.com","password":"Test1234"}' \
+  | python3 -c 'import sys,json; print(json.load(sys.stdin)["access_token"])')
+
+curl -X POST http://localhost:8002/auctions/1/bids \
+  -H "Authorization: Bearer $ARACELY" \
+  -H "Content-Type: application/json" \
+  -d '{"monto": 120}'
 
 curl -X POST http://localhost:8002/auctions/1/buy \
-  -H "Content-Type: application/json" \
-  -d '{"id_comprador": 2}'
+  -H "Authorization: Bearer $ARACELY" \
+  -H "Content-Type: application/json" -d '{}'
 ```
 
-Consultar el correo del comprador:
+Cobrar el correo del comprador (usar el `id_correo` real):
 
 ```bash
-curl http://localhost:8002/mail/2
+curl http://localhost:8002/users/me/mail \
+  -H "Authorization: Bearer $ARACELY"
+curl -X POST http://localhost:8002/users/me/mail/1/claim \
+  -H "Authorization: Bearer $ARACELY"
 ```
 
 Los identificadores `1` y `2` corresponden a los datos de demostración. Si la
@@ -358,119 +399,33 @@ El contenedor de PostgreSQL usa el puerto **5433** en el host y la API el
 
 ---
 
-## 8.1 Aplicación web SubastaYa (.NET)
+## 8.1 Web integrada
 
-`subastaya/` es una aplicación web completa que usa **las mismas diez tablas**
-del modelo 2.1 (más `auth_credencial`) y expone una API REST y una interfaz
-navegable. No reemplaza a la API de referencia en Python: convive con ella y
-sirve como implementación funcional del modelo.
+La interfaz web se sirve desde la misma API en `http://localhost:8002/ui/`
+(`/app` redirige a esa ruta). Los archivos están en
+`src/presentation/static/` y se montan como estáticos, así que no hace falta
+un servidor aparte.
 
-### Tecnologías
-
-- .NET 10 / ASP.NET Core, EF Core y Npgsql.
-- PostgreSQL 16.
-- JWT para autenticación y SignalR para las ofertas en vivo.
-- Frontend estático con Bootstrap 5 y JavaScript sin framework.
-
-### Estructura
-
-```text
-subastaya/
-├── SubastaYa.sln
-├── docker-compose.yml          # PostgreSQL 16 + pgAdmin
-├── frontend/                   # catálogo, publicar, mi personaje, actividades y detalle
-└── src/
-    ├── SubastaYa.Domain/       # entidades, enums, ReglasSubasta y Tiempo
-    ├── SubastaYa.Infrastructure/
-    │   ├── Persistencia/       # AppDbContext y ConsultasBloqueadas (FOR UPDATE)
-    │   ├── Configuraciones/    # mapeo exacto de tablas, columnas y CHECK
-    │   ├── Migraciones/        # InicialModelo21
-    │   └── Seed/               # datos de demostración
-    └── SubastaYa.Api/
-        ├── Controllers/        # auth, users, items, inventory, auctions, bids, wallets, mail
-        ├── Servicios/          # reglas de negocio y transacciones
-        ├── DTOs/               # contratos de entrada y salida
-        ├── Hubs/               # hub de SignalR
-        └── Workers/            # cierre automático de subastas vencidas
-```
-
-### Correspondencia con el modelo
-
-| Concepto de la app | Tablas del modelo 2.1 |
+| Archivo | Función |
 |---|---|
-| Cuenta y personaje | `jugador`, `personaje` (+ `auth_credencial`) |
-| Catálogo e inventario | `item`, `inventario` |
-| Publicación y ofertas | `subasta`, `puja` |
-| Dinero | `personaje.oro`, `deposito`, `comision`, `transaccion` |
-| Entrega y devolución | `correo` |
+| `index.html` | Estructura de las pantallas: acceso, subastas, publicación, actividades, inventario y correo. |
+| `styles.css` | Tema oscuro, tarjetas, formularios, avisos y diseño adaptable. |
+| `app.js` | Cliente de la API: sesión JWT, búsqueda, pujas, compra, cobro y cancelación. |
 
-- El login usa `auth_credencial.password_hash` (PBKDF2); el JWT lleva el
-  `id_jugador` en `sub` y el `id_personaje` en un claim propio.
-- La rareza del ítem (`comun`, `poco_comun`, `raro`, `epica`, `legendaria`) se
-  guarda en `item.rareza`; no existe una tabla de categorías.
-- El oro del comprador se descuenta al ofertar. Al ser superado se le devuelve
-  automáticamente; el vendedor cobra por correo, no de forma directa.
-- La concurrencia se resuelve con `SELECT ... FOR UPDATE` sobre la subasta, el
-  personaje y el correo, porque el modelo no tiene columnas de versión.
-- `deposito` es la garantía del vendedor (5 % del precio de salida, no
-  reembolsable). `comision` es el 5 % del monto final.
-- La entrega del ítem comprado y el pago al vendedor se reclaman desde el
-  buzón (`POST /api/v1/users/me/mail/{id}/claim`). No se envían correos reales.
+La web permite:
 
-### Configuración y arranque
+- Crear una cuenta o iniciar sesión con `luis@example.com` o
+  `aracely@example.com`, contraseña `Test1234`.
+- Ver el oro disponible, el retenido en pujas y el total del personaje.
+- Buscar subastas por nombre y ordenarlas por precio, rareza, nivel o cierre.
+- Publicar un ítem del inventario con duración de 2, 8 o 24 horas, precio de
+  salida y compra directa opcional.
+- Pujar, comprar de inmediato y cancelar publicaciones propias.
+- Revisar el correo, cobrar ítems u oro y ver el inventario actualizado.
 
-Requiere el SDK de .NET 10. Los secretos no se versionan: se cargan con
-`dotnet user-secrets` o variables de entorno.
-
-```bash
-cd subastaya
-docker compose up -d           # PostgreSQL en 5432 y pgAdmin en 5050
-
-export DOTNET_ROOT="$HOME/.dotnet"
-export PATH="$DOTNET_ROOT:$PATH:$HOME/.dotnet/tools"
-export ASPNETCORE_ENVIRONMENT=Development
-
-dotnet user-secrets set "ConnectionStrings:Default" \
-  "Host=localhost;Port=5432;Database=subastaya;Username=subastaya;Password=subastaya_dev" \
-  --project src/SubastaYa.Api
-dotnet user-secrets set "Jwt:Clave" "<clave-local-de-al-menos-32-caracteres>" \
-  --project src/SubastaYa.Api
-
-dotnet ef database update \
-  --project src/SubastaYa.Infrastructure --startup-project src/SubastaYa.Api
-dotnet run --project src/SubastaYa.Api --no-launch-profile \
-  --urls http://127.0.0.1:5093
-```
-
-La API queda en `http://127.0.0.1:5093` y el frontend se sirve como archivos
-estáticos (por ejemplo, `python3 -m http.server 5500` dentro de `frontend/`).
-En `Development` se cargan los datos de demostración: `luis@example.com` y
-`aracely@example.com`, contraseña `Test1234`.
-
-### Rutas principales
-
-| Método | Ruta | Descripción |
-|---|---|---|
-| `POST` | `/api/v1/auth/sessions` | Iniciar sesión y obtener el JWT. |
-| `POST` | `/api/v1/users` | Registrar jugador y personaje. |
-| `GET` | `/api/v1/users/me` | Datos del jugador y su personaje. |
-| `GET` | `/api/v1/items` | Catálogo de ítems. |
-| `GET` | `/api/v1/users/me/inventory` | Inventario del personaje. |
-| `GET` | `/api/v1/users/me/mail` | Buzón del personaje. |
-| `POST` | `/api/v1/users/me/mail/{id}/claim` | Cobrar ítem u oro de un correo. |
-| `GET` | `/api/v1/auctions` | Listar subastas con filtros y paginación. |
-| `POST` | `/api/v1/auctions` | Publicar una subasta desde el inventario. |
-| `GET` | `/api/v1/auctions/{id}` | Detalle de una subasta. |
-| `POST` | `/api/v1/auctions/{id}/bids` | Ofertar. |
-| `POST` | `/api/v1/auctions/{id}/buy` | Compra directa. |
-| `POST` | `/api/v1/auctions/{id}/cancel` | Cancelar una subasta propia. |
-| `GET` | `/api/v1/wallets/me` | Oro disponible, comprometido y total. |
-| `GET` | `/api/v1/users/me/bids` | Subastas en las que participó. |
-| `GET` | `/api/v1/users/me/auctions` | Subastas que publicó. |
-
-El hub de SignalR está en `/hubs/subastas` y emite `NuevaPuja`,
-`SubastaFinalizada` y `SubastaCancelada`. `AdjudicacionWorker` cierra las
-subastas vencidas de forma idempotente y genera el correo correspondiente.
+El token se guarda en `localStorage` y se envía como
+`Authorization: Bearer <token>`. No se envían correos electrónicos reales: el
+buzón es la tabla `correo` del juego.
 
 ---
 
@@ -483,8 +438,9 @@ pip install -r requirements.txt
 pytest -q
 ```
 
-La suite contiene **40 pruebas** y cubre:
+La suite contiene **44 pruebas** y cubre:
 
+- Hash de contraseñas y tokens de sesión (`tests/test_auth.py`).
 - Reglas puras del dominio: duración, pujas, incremento mínimo, ganador actual,
   tiempo restante, cancelación, compra directa, depósito, comisión, cierre y
   expiración (`tests/test_auction.py`).
@@ -494,7 +450,8 @@ La suite contiene **40 pruebas** y cubre:
 
 Las pruebas no requieren PostgreSQL ni MySQL. Como validación adicional se
 comprobó la compilación de los módulos, la carga del DDL y del seed en una base
-temporal, y las respuestas HTTP de los endpoints.
+temporal, y el flujo HTTP completo: login, perfil, billetera, publicación,
+puja con reembolso, compra directa, cobro de correo y cancelación.
 
 ---
 
@@ -569,10 +526,11 @@ Detalle completo en [`docs/integracion_wow.md`](docs/integracion_wow.md).
 ## 13. Manual de operación por terminal
 
 Cada operación se presenta con un título, qué hace y el comando para copiar.
-Los ejemplos usan los datos de demostración: en la API Python, Luis es el
-personaje `1` y Aracely el `2`; en la aplicación .NET, `luis@example.com` y
-`aracely@example.com` (contraseña `Test1234`). Los `id` corresponden a un seed
-limpio; si la base ya se usó, reemplazarlos por los que devuelvan las listas.
+Los ejemplos usan los datos de demostración: Luis es el personaje `1` y Aracely
+el `2`; las cuentas son `luis@example.com` y `aracely@example.com`, contraseña
+`Test1234`. Las operaciones autenticadas usan un JWT guardado en una variable
+`LUIS` o `ARACELY`. Los `id` corresponden a un seed limpio; si la base ya se
+usó, reemplazarlos por los que devuelvan las listas.
 
 ### 13.1 Arranque y apagado
 
@@ -616,61 +574,6 @@ docker compose logs -f auction-app
 ```bash
 docker compose down -v
 docker compose up -d --build
-```
-
-#### Prender la aplicación .NET
-**De qué se encarga:** levanta PostgreSQL, aplica la migración y arranca la API
-en el puerto 5093.
-
-```bash
-cd proyectoX/subastaya
-docker compose up -d db
-
-export DOTNET_ROOT="$HOME/.dotnet"
-export PATH="$DOTNET_ROOT:$PATH:$HOME/.dotnet/tools"
-export ASPNETCORE_ENVIRONMENT=Development
-
-dotnet ef database update -p src/SubastaYa.Infrastructure -s src/SubastaYa.Api
-dotnet run --project src/SubastaYa.Api --no-launch-profile \
-  --urls http://127.0.0.1:5093
-```
-
-#### Servir el frontend .NET
-**De qué se encarga:** publica el sitio estático en `http://127.0.0.1:5500`
-para usarlo desde el navegador.
-
-```bash
-cd proyectoX/subastaya/frontend
-python3 -m http.server 5500 --bind 127.0.0.1
-```
-
-#### Apagar la aplicación .NET
-**De qué se encarga:** detiene la API y el frontend, y apaga la base sin borrar
-los datos.
-
-```bash
-# Ctrl+C en las terminales de la API y del frontend
-docker compose stop db
-```
-
-#### Recompilar la aplicación .NET
-**De qué se encarga:** compila los tres proyectos después de cambiar código.
-
-```bash
-cd proyectoX/subastaya
-dotnet build SubastaYa.sln
-```
-
-#### Reiniciar la base .NET
-**De qué se encarga:** vacía el esquema; al volver a arrancar la API se aplica
-la migración y se carga el seed.
-
-```bash
-# con la API detenida
-docker exec subastaya-db psql -U subastaya -d subastaya \
-  -c 'DROP SCHEMA public CASCADE; CREATE SCHEMA public;'
-
-dotnet ef database update -p src/SubastaYa.Infrastructure -s src/SubastaYa.Api
 ```
 
 #### Prender el servidor WoW
@@ -725,6 +628,22 @@ docker restart ac-authserver
 ```
 
 ### 13.2 Operar la API Python (puerto 8002)
+
+#### Iniciar sesión y guardar los tokens
+**De qué se encarga:** obtiene el JWT de Luis y de Aracely para autenticar las
+operaciones de escritura y el panel propio.
+
+```bash
+LUIS=$(curl -s -X POST http://localhost:8002/auth/sessions \
+  -H "Content-Type: application/json" \
+  -d '{"email":"luis@example.com","password":"Test1234"}' \
+  | python3 -c 'import sys,json; print(json.load(sys.stdin)["access_token"])')
+
+ARACELY=$(curl -s -X POST http://localhost:8002/auth/sessions \
+  -H "Content-Type: application/json" \
+  -d '{"email":"aracely@example.com","password":"Test1234"}' \
+  | python3 -c 'import sys,json; print(json.load(sys.stdin)["access_token"])')
+```
 
 #### Ver el catálogo de ítems
 **De qué se encarga:** lista todos los ítems con rareza, nivel requerido y
@@ -799,13 +718,14 @@ curl -s http://localhost:8002/mail/2 | jq
 
 #### Vender (publicar una subasta)
 **De qué se encarga:** retiene el ítem del inventario, cobra el depósito del
-5 % del precio de salida y publica la subasta.
+5 % del precio de salida y publica la subasta a nombre del personaje con
+sesión.
 
 ```bash
 curl -s -X POST http://localhost:8002/auctions/ \
+  -H "Authorization: Bearer $LUIS" \
   -H "Content-Type: application/json" \
   -d '{
-    "id_vendedor": 1,
     "id_item": 3,
     "precio_salida": 10,
     "precio_compra_directa": 25,
@@ -819,9 +739,10 @@ curl -s -X POST http://localhost:8002/auctions/ \
 superados. La puja mínima es la actual + 0.01.
 
 ```bash
-curl -s -X POST http://localhost:8002/auctions/2/bids \
+curl -s -X POST http://localhost:8002/auctions/1/bids \
+  -H "Authorization: Bearer $ARACELY" \
   -H "Content-Type: application/json" \
-  -d '{"id_comprador": 2, "monto": 10.01}' | jq
+  -d '{"monto": 120}' | jq
 ```
 
 #### Comprar ya
@@ -829,9 +750,9 @@ curl -s -X POST http://localhost:8002/auctions/2/bids \
 directa y genera el correo del comprador.
 
 ```bash
-curl -s -X POST http://localhost:8002/auctions/2/buy \
-  -H "Content-Type: application/json" \
-  -d '{"id_comprador": 2}' | jq
+curl -s -X POST http://localhost:8002/auctions/1/buy \
+  -H "Authorization: Bearer $ARACELY" \
+  -H "Content-Type: application/json" -d '{}' | jq
 ```
 
 #### Cerrar una subasta vencida
@@ -844,134 +765,98 @@ curl -s -X POST http://localhost:8002/auctions/1/close | jq
 
 #### Cancelar una subasta propia
 **De qué se encarga:** reembolsa las pujas activas y devuelve el ítem al
-inventario del vendedor.
+inventario del vendedor autenticado.
 
 ```bash
 curl -s -X POST http://localhost:8002/auctions/2/cancel \
+  -H "Authorization: Bearer $LUIS" \
+  -H "Content-Type: application/json" -d '{}' | jq
+```
+
+El cobro del correo y las actividades del personaje se explican en la sección
+13.3.
+
+### 13.3 Operar la web y el panel propio
+
+#### Abrir la web de subastas
+**De qué se encarga:** abre en el navegador la interfaz que sirve la propia API;
+desde ahí se inicia sesión, se busca, se publica, se puja, se compra y se cobra
+el correo.
+
+```bash
+xdg-open http://localhost:8002/ui/
+```
+
+#### Crear una cuenta nueva
+**De qué se encarga:** registra jugador, primer personaje y credencial, y
+devuelve un token. La cuenta nueva recibe 1000 de oro.
+
+```bash
+curl -s -X POST http://localhost:8002/auth/register \
   -H "Content-Type: application/json" \
-  -d '{"id_vendedor": 1}' | jq
+  -d '{
+    "nombre": "Demo",
+    "email": "demo@example.com",
+    "password": "Test1234",
+    "personaje": "Demo",
+    "nivel": 1,
+    "clase": "Aventurero"
+  }' | jq
 ```
 
-> En esta API de referencia el correo es de solo lectura: sirve para verificar
-> la entrega. La aplicación .NET sí permite cobrarlo.
-
-### 13.3 Operar la aplicación .NET (puerto 5093)
-
-#### Iniciar sesión y guardar los tokens
-**De qué se encarga:** obtiene el JWT de Luis y de Aracely para autenticar los
-demás comandos.
+#### Ver el perfil autenticado
+**De qué se encarga:** muestra la cuenta y el personaje asociados al token.
 
 ```bash
-API=http://localhost:5093/api/v1
-
-LUIS=$(curl -s -X POST "$API/auth/sessions" \
-  -H 'Content-Type: application/json' \
-  -d '{"email":"luis@example.com","password":"Test1234"}' | jq -r .token)
-
-ARACELY=$(curl -s -X POST "$API/auth/sessions" \
-  -H 'Content-Type: application/json' \
-  -d '{"email":"aracely@example.com","password":"Test1234"}' | jq -r .token)
+curl -s http://localhost:8002/auth/me   -H "Authorization: Bearer $LUIS" | jq
 ```
 
-#### Ver el catálogo de ítems
-**De qué se encarga:** lista los ítems con rareza, nivel y precio base.
+#### Ver la billetera
+**De qué se encarga:** muestra el oro disponible, el retenido en pujas activas y
+el total del personaje.
 
 ```bash
-curl -s "$API/items" | jq
+curl -s http://localhost:8002/users/me/wallet   -H "Authorization: Bearer $ARACELY" | jq
 ```
 
-#### Buscar subastas
-**De qué se encarga:** busca por nombre y filtra por estado.
+#### Ver mi inventario
+**De qué se encarga:** lista los ítems del personaje con rareza, nivel requerido,
+precio base y cantidad.
 
 ```bash
-curl -s "$API/auctions?busqueda=espada&estado=activa" | jq
+curl -s http://localhost:8002/users/me/inventory   -H "Authorization: Bearer $LUIS" | jq
 ```
 
-#### Filtrar por rareza y precio
-**De qué se encarga:** filtra el catálogo por rareza y rango de precio, con
-orden configurable.
+#### Ver mi correo
+**De qué se encarga:** muestra los correos pendientes y cobrados, con el nombre
+del ítem y el oro registrado.
 
 ```bash
-curl -s "$API/auctions?rareza=raro&precioMax=3000&orden=precio_asc" | jq
-```
-
-#### Ver el inventario propio
-**De qué se encarga:** muestra los ítems disponibles del personaje autenticado.
-
-```bash
-curl -s "$API/users/me/inventory" -H "Authorization: Bearer $LUIS" | jq
-```
-
-#### Vender (publicar una subasta)
-**De qué se encarga:** descuenta el depósito del 5 % del precio de salida,
-retiene el ítem y publica la subasta.
-
-```bash
-curl -s -X POST "$API/auctions" -H "Authorization: Bearer $LUIS" \
-  -H 'Content-Type: application/json' \
-  -d '{"idItem":3,"cantidad":1,"precioSalida":200,
-       "precioCompraDirecta":400,"duracionHoras":24}' | jq
-```
-
-#### Pujar
-**De qué se encarga:** descuenta el oro de la oferta; si otro postor supera la
-puja, el oro se devuelve.
-
-```bash
-curl -s -X POST "$API/auctions/2/bids" -H "Authorization: Bearer $LUIS" \
-  -H 'Content-Type: application/json' -d '{"monto":150}' | jq
-```
-
-#### Comprar ya
-**De qué se encarga:** cierra la subasta al precio de compra directa y deja el
-ítem y el oro pagado en el correo del comprador.
-
-```bash
-curl -s -X POST "$API/auctions/1/buy" -H "Authorization: Bearer $ARACELY" | jq
-```
-
-#### Ver oro y movimientos
-**De qué se encarga:** muestra oro disponible, oro comprometido en pujas y el
-historial de movimientos.
-
-```bash
-curl -s "$API/wallets/me" -H "Authorization: Bearer $ARACELY" | jq
-curl -s "$API/wallets/me/entries?pagina=1&tamano=10" \
-  -H "Authorization: Bearer $ARACELY" | jq
-```
-
-#### Ver el correo
-**De qué se encarga:** lista los correos pendientes y cobrados del personaje.
-
-```bash
-curl -s "$API/users/me/mail" -H "Authorization: Bearer $ARACELY" | jq
+curl -s http://localhost:8002/users/me/mail   -H "Authorization: Bearer $ARACELY" | jq
 ```
 
 #### Cobrar un correo
-**De qué se encarga:** acredita el oro y/o pasa el ítem al inventario. Usar el
-`id` real que devuelve la lista.
+**De qué se encarga:** pasa el ítem al inventario y/o acredita el oro del correo.
+Usar el `id_correo` real que devuelve la lista.
 
 ```bash
-curl -s -X POST "$API/users/me/mail/2/claim" \
-  -H "Authorization: Bearer $ARACELY" | jq
+curl -s -X POST http://localhost:8002/users/me/mail/1/claim   -H "Authorization: Bearer $ARACELY" | jq
 ```
 
-#### Cancelar una subasta propia
-**De qué se encarga:** reembolsa las pujas activas y devuelve el ítem al
-inventario. Usar el `id` de una subasta activa propia.
+#### Ver mis pujas
+**De qué se encarga:** muestra las ofertas del personaje con el estado de la
+subasta y el ítem.
 
 ```bash
-curl -s "$API/users/me/auctions" -H "Authorization: Bearer $LUIS" | jq
-curl -s -X POST "$API/auctions/4/cancel" -H "Authorization: Bearer $LUIS" | jq
+curl -s http://localhost:8002/users/me/bids   -H "Authorization: Bearer $ARACELY" | jq
 ```
 
-#### Ver actividades
-**De qué se encarga:** muestra las subastas en las que el personaje participó y
-las que publicó.
+#### Ver mis publicaciones
+**De qué se encarga:** muestra las subastas que publicó el personaje en
+cualquier estado.
 
 ```bash
-curl -s "$API/users/me/bids" -H "Authorization: Bearer $ARACELY" | jq
-curl -s "$API/users/me/auctions" -H "Authorization: Bearer $LUIS" | jq
+curl -s http://localhost:8002/users/me/auctions   -H "Authorization: Bearer $LUIS" | jq
 ```
 
 ### 13.4 Consultas SQL de solo lectura
@@ -981,13 +866,6 @@ curl -s "$API/users/me/auctions" -H "Authorization: Bearer $LUIS" | jq
 
 ```bash
 docker exec -it proyectoX-db psql -U wow_auction_user -d wow_auctions
-```
-
-#### Entrar a la base de la aplicación .NET
-**De qué se encarga:** abre `psql` sobre el PostgreSQL del puerto 5432.
-
-```bash
-docker exec -it subastaya-db psql -U subastaya -d subastaya
 ```
 
 #### Buscar subastas por ítem
@@ -1026,9 +904,9 @@ saltean el depósito, la comisión, el escrow y la generación de correo.
 | Síntoma | Causa y solución |
 |---|---|
 | `jq: command not found` | Instalar con `sudo apt install jq`. |
-| La API .NET no arranca o no encuentra la conexión | Falta `ASPNETCORE_ENVIRONMENT=Development` o los user-secrets. |
-| `401` en la aplicación .NET | Token ausente o vencido: volver a iniciar sesión. |
-| `403` al pujar | Es una subasta propia. |
-| `422` al pujar | El monto no supera la puja actual + 0.01 (en concurrencia, otro postor ganó antes). |
+| `401` en la API | Token ausente o vencido: volver a iniciar sesión y regenerar `LUIS` o `ARACELY`. |
+| `409` al registrarse | El correo o el nombre del personaje ya existen. |
+| `400` al pujar o comprar | Es una subasta propia, ya venció, no tiene compra directa o el monto no supera la puja actual + 0.01. |
 | `No valid realms specified` | `realmlist.flag` en `2`: corregirlo a `0` y reiniciar `ac-authserver`. |
-| La aplicación .NET no refleja un cambio | `dotnet build SubastaYa.sln` y reiniciar la API. |
+| La web no refleja un cambio | Recargar con `Ctrl+F5`; el contenedor recarga `src/` automáticamente. |
+| La web queda en la pantalla de acceso | El token venció o se borró: iniciar sesión de nuevo. |

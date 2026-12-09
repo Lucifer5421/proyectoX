@@ -2,7 +2,7 @@
 # MÓDULO: auth  |  CAPA: infrastructure  |  ARCHIVO: models_db.py
 # QUÉ HACE: Modelos ORM de SQLAlchemy: mapean las tablas del modelo 2.1
 #           a clases Python. Las tablas las crea init.sql; aquí solo se representan.
-# DETALLE: clases: JugadorModel, PersonajeModel
+# DETALLE: clases: JugadorModel, PersonajeModel, AuthCredencialModel
 # ============================================================================
 """Modelos ORM de SQLAlchemy: mapean las tablas del modelo 2.1 a clases Python.
 Las tablas las crea init.sql; aquí solo se representan."""
@@ -65,3 +65,25 @@ class PersonajeModel(Base):
     )
 
     jugador = relationship("JugadorModel", back_populates="personajes")
+
+
+class AuthCredencialModel(Base):
+    """Tabla técnica `auth_credencial`: contraseña hasheada de una cuenta.
+
+    No pertenece a las diez tablas del modelo lógico 2.1. Existe para que la
+    aplicación web autentique sin modificar `jugador` ni `personaje`.
+    """
+
+    __tablename__ = "auth_credencial"
+
+    id_credencial = Column(Integer, primary_key=True, index=True)
+    id_jugador = Column(
+        Integer,
+        ForeignKey("jugador.id_jugador", ondelete="CASCADE"),
+        unique=True,
+        nullable=False,
+    )
+    password_hash = Column(String(255), nullable=False)
+    fecha_actualizacion = Column(
+        TIMESTAMP, nullable=False, server_default=func.now()
+    )

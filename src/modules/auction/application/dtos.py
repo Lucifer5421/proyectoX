@@ -1,7 +1,8 @@
 # ============================================================================
 # MÓDULO: auction  |  CAPA: application  |  ARCHIVO: dtos.py
 # QUÉ HACE: Contratos de datos (DTO) de entrada y salida del módulo auction (subastas).
-# DETALLE: clases: PublicarSubastaIn, PujaIn, CompraDirectaIn, CancelarIn, SubastaOut, PujaOut
+# DETALLE: clases: PublicarSubastaIn, PujaIn, CompraDirectaIn, CancelarIn,
+#          SubastaOut, PujaOut, MiSubastaOut, MiPujaOut
 # ============================================================================
 """Contratos de datos (DTO) de entrada y salida del módulo auction (subastas)."""
 
@@ -16,7 +17,9 @@ from pydantic import BaseModel, ConfigDict, Field
 # Entrada
 # ---------------------------------------------------------------------------
 class PublicarSubastaIn(BaseModel):
-    id_vendedor: int
+    """Datos para publicar. El vendedor sale del token si está presente."""
+
+    id_vendedor: Optional[int] = None
     id_item: int
     precio_salida: Decimal = Field(gt=0)
     precio_compra_directa: Optional[Decimal] = Field(default=None, gt=0)
@@ -25,16 +28,22 @@ class PublicarSubastaIn(BaseModel):
 
 
 class PujaIn(BaseModel):
-    id_comprador: int
+    """Oferta. El comprador sale del token si está presente."""
+
+    id_comprador: Optional[int] = None
     monto: Decimal = Field(gt=0)
 
 
 class CompraDirectaIn(BaseModel):
-    id_comprador: int
+    """Compra directa. El comprador sale del token si está presente."""
+
+    id_comprador: Optional[int] = None
 
 
 class CancelarIn(BaseModel):
-    id_vendedor: int
+    """Cancelación. El vendedor sale del token si está presente."""
+
+    id_vendedor: Optional[int] = None
 
 
 # ---------------------------------------------------------------------------
@@ -67,3 +76,35 @@ class PujaOut(BaseModel):
     monto: Decimal
     estado: str
     fecha: datetime
+
+
+class MiSubastaOut(BaseModel):
+    """Publicación propia con el nombre del ítem ya resuelto."""
+
+    id_subasta: int
+    id_item: int
+    item_nombre: str
+    cantidad: int
+    precio_salida: Decimal
+    precio_compra_directa: Optional[Decimal]
+    puja_actual: Decimal
+    estado: str
+    fecha_inicio: datetime
+    fecha_fin: Optional[datetime]
+    tiempo_restante: Optional[int]
+    id_ganador_actual: Optional[int] = None
+
+
+class MiPujaOut(BaseModel):
+    """Puja propia con los datos de la subasta y del ítem."""
+
+    id_puja: int
+    id_subasta: int
+    id_item: int
+    item_nombre: str
+    monto: Decimal
+    estado: str
+    fecha: datetime
+    subasta_estado: str
+    subasta_fecha_fin: Optional[datetime]
+    subasta_puja_actual: Decimal

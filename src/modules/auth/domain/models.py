@@ -1,14 +1,15 @@
 # ============================================================================
 # MÓDULO: auth  |  CAPA: domain  |  ARCHIVO: models.py
-# QUÉ HACE: Entidades del módulo auth: jugador y personaje.
-# DETALLE: clases: Jugador, Personaje
+# QUÉ HACE: Entidades del módulo auth: jugador, personaje y credencial.
+# DETALLE: clases: Jugador, Personaje, Credencial
 # ============================================================================
-"""Entidades del módulo auth: jugador y personaje.
+"""Entidades del módulo auth: jugador, personaje y credencial.
 
 Solo Python: no conoce SQLAlchemy, FastAPI ni PostgreSQL.
 
 Modelo lógico 2.1:
   - JUGADOR (1) ──< (N) PERSONAJE
+  - JUGADOR (1) ── (1) CREDENCIAL (tabla técnica de autenticación)
 """
 
 from dataclasses import dataclass
@@ -44,3 +45,17 @@ class Personaje:
             raise ValueError("El nivel debe ser mayor o igual a 1.")
         if self.oro < 0:
             raise ValueError("El oro no puede ser negativo.")
+
+
+@dataclass
+class Credencial:
+    """Contraseña de la cuenta para la aplicación web.
+
+    Es una tabla técnica: no forma parte de las diez tablas del modelo 2.1.
+    Guarda solo el hash, nunca la contraseña en texto plano.
+    """
+
+    id_jugador: int                           # FK -> jugador.id_jugador (1:1)
+    password_hash: str                        # PBKDF2 con sal
+    fecha_actualizacion: Optional[datetime] = None
+    id_credencial: Optional[int] = None       # PK asignada por PostgreSQL

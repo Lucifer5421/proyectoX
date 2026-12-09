@@ -126,3 +126,23 @@ SET oro = p.oro - 5.00
 FROM subasta s
 JOIN dep ON dep.id_subasta = s.id_subasta
 WHERE p.id_personaje = s.id_vendedor;
+
+-- ------------------------------------------------------------
+-- MÓDULO auth · AUTH_CREDENCIAL
+-- QUÉ HACE: asigna la contraseña de demostración `Test1234` a las
+-- cuentas de Luis y Aracely. El hash usa PBKDF2-HMAC-SHA256 con sal.
+-- Es idempotente: no reemplaza una contraseña ya existente.
+-- ------------------------------------------------------------
+INSERT INTO auth_credencial (id_jugador, password_hash)
+SELECT j.id_jugador,
+       'pbkdf2_sha256$240000$89ee8796177e8c467efdc9c71e240b10$4d7c5372540664d9f7b34a18c38b7b55e1be891fcff47842d625862259942a10'
+FROM jugador j
+WHERE j.email = 'luis@example.com'
+ON CONFLICT (id_jugador) DO NOTHING;
+
+INSERT INTO auth_credencial (id_jugador, password_hash)
+SELECT j.id_jugador,
+       'pbkdf2_sha256$240000$89ee8796177e8c467efdc9c71e240b10$4d7c5372540664d9f7b34a18c38b7b55e1be891fcff47842d625862259942a10'
+FROM jugador j
+WHERE j.email = 'aracely@example.com'
+ON CONFLICT (id_jugador) DO NOTHING;

@@ -1,7 +1,7 @@
 # ============================================================================
 # MÓDULO: mail  |  CAPA: application  |  ARCHIVO: dtos.py
 # QUÉ HACE: Contratos de datos (DTO) de salida del módulo mail.
-# DETALLE: clases: CorreoOut
+# DETALLE: clases: CorreoOut, CorreoDetalleOut
 # ============================================================================
 """Contratos de datos (DTO) de salida del módulo mail."""
 
@@ -25,3 +25,9 @@ class CorreoOut(BaseModel):
     oro: Decimal
     estado: str
     fecha: datetime
+
+
+class CorreoDetalleOut(CorreoOut):
+    """Correo con el nombre del ítem adjunto, si lo tiene."""
+
+    item_nombre: Optional[str] = None

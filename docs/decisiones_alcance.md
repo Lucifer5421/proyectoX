@@ -51,7 +51,8 @@ vacíos. El detalle del mapeo y de las capas está en
   `sql/02_seed.sql` (datos de demostración).
 - **Aplicación:** dominio, casos de uso y repositorios.
 - **Presentación:** API FastAPI con endpoints de subastas, pujas, compra directa,
-  cierre, cuentas/personajes, inventario y correo.
+  cierre, cuentas/personajes, inventario y correo, y una web integrada en `/ui`
+  para iniciar sesión, buscar, publicar, pujar, comprar y cobrar el correo.
 - **Documentación:** reglas de negocio, decisiones y diagramas.
 
 **Por qué:** la arquitectura DDD define las 4 capas y la transcripción pide
@@ -79,5 +80,5 @@ documenta aparte; no debe ser un requisito para aprobar el módulo de base de da
 |---|---|
 | Motor | PostgreSQL aparte (contenedor propio) |
 | Alcance | Cinco módulos propios del modelo 2.1: auth, inventory, auction, finance y mail |
-| Entregable | BD + API + presentación + documentación |
+| Entregable | BD + API + web + documentación |
 | `mod-auctionsim` | Opcional, fuera de la entrega principal |

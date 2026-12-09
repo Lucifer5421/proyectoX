@@ -87,6 +87,15 @@ class SubastaRepositoryImpl(SubastaRepository):
         )
         return [_subasta(row) for row in rows]
 
+    def listar_por_vendedor(self, id_vendedor: int) -> List[Subasta]:
+        rows = (
+            self.session.query(db.SubastaModel)
+            .filter_by(id_vendedor=id_vendedor)
+            .order_by(db.SubastaModel.fecha_inicio.desc())
+            .all()
+        )
+        return [_subasta(row) for row in rows]
+
     def actualizar(self, subasta: Subasta) -> Subasta:
         row = self.session.get(db.SubastaModel, subasta.id_subasta)
         if row:
@@ -121,6 +130,15 @@ class PujaRepositoryImpl(PujaRepository):
             self.session.query(db.PujaModel)
             .filter_by(id_subasta=id_subasta)
             .order_by(db.PujaModel.monto.desc())
+            .all()
+        )
+        return [_puja(row) for row in rows]
+
+    def listar_por_comprador(self, id_comprador: int) -> List[Puja]:
+        rows = (
+            self.session.query(db.PujaModel)
+            .filter_by(id_comprador=id_comprador)
+            .order_by(db.PujaModel.fecha.desc())
             .all()
         )
         return [_puja(row) for row in rows]
