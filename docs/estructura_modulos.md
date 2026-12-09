@@ -1,10 +1,10 @@
-# Estructura modular de proyectoX
+# Estructura modular de subastaWOW
 
-Este documento fija la estructura de `proyectoX` a partir del **modelo lógico
+Este documento fija la estructura de `subastaWOW` a partir del **modelo lógico
 2.1** (`docs/modelo_subastas_2.1.drawio`) y de una arquitectura monolítica
 modular con capas DDD.
 
-Los módulos de ProyectoX responden al dominio de subastas de
+Los módulos de SubastaWOW responden al dominio de subastas de
 *World of Warcraft*: `auth`, `inventory`, `auction`, `finance` y `mail`.
 
 ## Cómo leer cada archivo (cabeceras)
@@ -165,7 +165,7 @@ La integración con AzerothCore es de **solo lectura**:
   adaptadores quedan como puntos de extensión.
 
 El cliente MySQL y el plan de sincronización viven en
-`src/integrations/wow/`. Esa carpeta es propia de ProyectoX y centraliza toda
+`src/integrations/wow/`. Esa carpeta es propia de SubastaWOW y centraliza toda
 la comunicación con AzerothCore.
 
 ## 6. `init.sql` y `main.py`

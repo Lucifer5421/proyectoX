@@ -1,5 +1,5 @@
 -- ============================================================
--- ProyectoX — Subastas WoW
+-- SubastaWOW — Subastas WoW
 -- Esquema físico (DDL) del modelo lógico 2.1
 -- Motor: PostgreSQL 15
 -- Fuente: modelo_subastas(2.1).drawio

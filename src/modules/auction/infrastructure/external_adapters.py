@@ -5,7 +5,7 @@
 # ============================================================================
 """Adaptador externo del módulo auction (subastas).
 
-Las subastas de proyectoX viven en PostgreSQL y no se consultan en tiempo de
+Las subastas de subastaWOW viven en PostgreSQL y no se consultan en tiempo de
 ejecución contra AzerothCore. La integración con WoW se limita al sync de
 solo lectura de auth e inventory. Esta clase queda como punto de extensión
 para una futura lectura de subastas del servidor.

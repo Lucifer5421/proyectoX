@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Sincroniza personajes, ítems y oro desde el MySQL de AzerothCore
-# (solo lectura) hacia el PostgreSQL de proyectoX.
+# (solo lectura) hacia el PostgreSQL de subastaWOW.
 #
 # Uso:
 #   wow-server/scripts/sync-wow.sh --dry-run

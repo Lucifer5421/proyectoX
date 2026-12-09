@@ -1,10 +1,10 @@
 -- ============================================================
--- ProyectoX — 03_integracion_wow.sql
+-- SubastaWOW — 03_integracion_wow.sql
 -- Ajusta una base existente al modelo lógico 2.1 y agrega las
 -- claves externas de AzerothCore para la sincronización de solo lectura.
 --
 -- Ejecutar una vez sobre una base ya existente:
---   docker exec -i proyectoX-db sh -c \
+--   docker exec -i subastaWOW-db sh -c \
 --     'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB"' \
 --     < sql/03_integracion_wow.sql
 --

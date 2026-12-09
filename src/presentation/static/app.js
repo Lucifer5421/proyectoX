@@ -1,5 +1,5 @@
 /* ============================================================================
- * ProyectoX · Subastas WoW
+ * SubastaWOW · Subastas WoW
  * QUÉ HACE: Web de la casa de subastas contra la API FastAPI.
  * DETALLE: login, registro, búsqueda, publicación, pujas, compra, correo y oro.
  * ========================================================================== */

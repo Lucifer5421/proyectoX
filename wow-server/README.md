@@ -2,7 +2,7 @@
 
 Esta carpeta contiene la **parte custom** del servidor de World of Warcraft
 3.3.5a que ya estaba funcionando en `~/preyecro_docker`, copiada y sanitizada
-para que forme parte del repositorio de `proyectoX`.
+para que forme parte del repositorio de `subastaWOW`.
 
 > El código fuente oficial de AzerothCore **no** se copia aquí (pesa ~1.2 GB y
 > ya está publicado por el proyecto). El script `scripts/setup-wow-server.sh`
@@ -35,7 +35,7 @@ Cliente WoW 3.3.5a
 - **API REST:** FastAPI en `127.0.0.1:8001` (o la IP de Tailscale, según
   `API_HOST`), con Swagger en `/docs` y registro web en `/registro`.
 - **Base de datos del módulo de subastas:** PostgreSQL aparte, en
-  `proyectoX` (puerto `5433`). No se mezcla con el MySQL de AzerothCore.
+  `subastaWOW` (puerto `5433`). No se mezcla con el MySQL de AzerothCore.
 
 ## Estructura
 
@@ -57,7 +57,7 @@ wow-server/
 │   ├── start.sh               # levanta contenedores + API
 │   ├── stop.sh                # detiene la API y los contenedores
 │   ├── backup.sh              # respalda las 3 bases en .sql.gz
-│   └── sync-wow.sh            # sincroniza datos reales hacia proyectoX
+│   └── sync-wow.sh            # sincroniza datos reales hacia subastaWOW
 ├── systemd/
 │   └── wow-api.service        # plantilla de servicio de usuario
 ├── sql/
@@ -140,14 +140,14 @@ Rutas principales:
 
 Las rutas protegidas requieren `X-API-Key: <API_KEY>`.
 
-## Integración con `proyectoX` (subastas)
+## Integración con `subastaWOW` (subastas)
 
 El módulo de subastas sigue usando **PostgreSQL** y no se conecta al MySQL de
 AzerothCore en tiempo de ejecución. La integración es un **CLI de solo
 lectura** que copia personajes, oro e inventario reales hacia PostgreSQL:
 
 ```bash
-cd ..                      # raíz de proyectoX
+cd ..                      # raíz de subastaWOW
 wow-server/scripts/sync-wow.sh --dry-run
 wow-server/scripts/sync-wow.sh
 wow-server/scripts/sync-wow.sh --skip-gold
@@ -156,7 +156,7 @@ wow-server/scripts/sync-wow.sh --skip-gold
 - `--dry-run`: muestra lo que haría, sin escribir.
 - `--skip-gold`: sincroniza personajes/ítems pero conserva el oro de la demo.
 - El script lee `wow-server/api/.env` para las credenciales MySQL y
-  `proyectoX/.env` para `DATABASE_URL_LOCAL`.
+  `subastaWOW/.env` para `DATABASE_URL_LOCAL`.
 - **Nunca escribe en `acore_auth`, `acore_characters` ni `acore_world`.**
 - El detalle técnico está en `../docs/integracion_wow.md`.
 

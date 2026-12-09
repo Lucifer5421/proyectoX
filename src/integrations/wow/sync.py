@@ -7,7 +7,7 @@
 
 Lee de MySQL (`acore_auth`, `acore_characters`, `acore_world`) y escribe
 solamente en las tablas `jugador`, `personaje`, `item` e `inventario` de
-proyectoX. **Nunca escribe en las bases `acore_*`.**
+subastaWOW. **Nunca escribe en las bases `acore_*`.**
 
 Uso:
     python -m src.integrations.wow.sync --dry-run
@@ -275,7 +275,7 @@ def main(argv=None) -> None:
     parser = argparse.ArgumentParser(
         description=(
             "Sincroniza personajes, ítems y oro de AzerothCore hacia "
-            "proyectoX (solo lectura en WoW)."
+            "subastaWOW (solo lectura en WoW)."
         )
     )
     parser.add_argument(

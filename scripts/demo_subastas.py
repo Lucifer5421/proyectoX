@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Demostración completa de ProyectoX desde la terminal.
+"""Demostración completa de SubastaWOW desde la terminal.
 
 Enciende el servidor, ejecuta las pruebas y recorre los flujos de subasta:
 catálogo, qué está en venta, tiempo restante, publicación, pujas, reembolsos,
@@ -24,8 +24,8 @@ from datetime import datetime
 from decimal import Decimal
 
 BASE = "http://localhost:8002"
-APP = "proyectoX-app"
-DB = "proyectoX-db"
+APP = "subastaWOW-app"
+DB = "subastaWOW-db"
 
 # ---------------------------------------------------------------------------
 # Presentación por terminal
@@ -610,7 +610,7 @@ RAPIDO = False
 def main() -> None:
     global RAPIDO
     parser = argparse.ArgumentParser(
-        description="Demostración completa de ProyectoX por terminal."
+        description="Demostración completa de SubastaWOW por terminal."
     )
     parser.add_argument(
         "--reset", action="store_true",
@@ -625,7 +625,7 @@ def main() -> None:
 
     print(color("=" * 72, Color.CIAN))
     print(color(
-        " PROYECTOX · DEMOSTRACIÓN COMPLETA DESDE LA TERMINAL",
+        " SUBASTAWOW · DEMOSTRACIÓN COMPLETA DESDE LA TERMINAL",
         Color.NEGRITA + Color.CIAN,
     ))
     print(color("=" * 72, Color.CIAN))

@@ -1,6 +1,6 @@
 # Integración con el servidor WoW (AzerothCore)
 
-`proyectoX` sigue siendo un **monolito modular DDD con PostgreSQL propio**.
+`subastaWOW` sigue siendo un **monolito modular DDD con PostgreSQL propio**.
 La integración con el servidor de World of Warcraft es **opcional y de solo
 lectura**: un comando copia personajes, oro e inventario reales desde el MySQL
 de AzerothCore hacia las tablas de apoyo de subastas.
@@ -19,13 +19,13 @@ AzerothCore MySQL (127.0.0.1:3307)
             |
             |  INSERT/UPDATE
             v
-proyectoX PostgreSQL (localhost:5433)
+subastaWOW PostgreSQL (localhost:5433)
   jugador, personaje, item, inventario
 ```
 
 ## Qué se sincroniza
 
-| Origen AzerothCore | Destino proyectoX | Regla |
+| Origen AzerothCore | Destino subastaWOW | Regla |
 |---|---|---|
 | `acore_auth.account` | `jugador.wow_account_id` | Cuenta del jugador. |
 | `acore_characters.characters` | `personaje` | GUID, nombre, nivel, clase y oro. |
@@ -53,7 +53,7 @@ Columnas nuevas (ver `sql/03_integracion_wow.sql`):
    docker ps | grep ac-database
    ```
 
-2. Asegúrate de tener `DATABASE_URL_LOCAL` en `proyectoX/.env`:
+2. Asegúrate de tener `DATABASE_URL_LOCAL` en `subastaWOW/.env`:
 
    ```env
    DATABASE_URL_LOCAL=postgresql+psycopg2://wow_auction_user:wow_auction_password@localhost:5433/wow_auctions

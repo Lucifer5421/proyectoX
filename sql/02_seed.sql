@@ -1,5 +1,5 @@
 -- ============================================================
--- ProyectoX — Subastas WoW
+-- SubastaWOW — Subastas WoW
 -- 02_seed.sql: datos iniciales de demostración
 -- QUÉ HACE: inserta datos de ejemplo; nunca se ejecuta desde init.sql.
 -- MÓDULOS: auth, inventory, auction y finance (mail no tiene seed).

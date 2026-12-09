@@ -39,7 +39,7 @@ from src.modules.mail.presentation.router import router as mail_router  # mail: 
 Base.metadata.create_all(bind=engine)
 
 app = FastAPI(
-    title="ProyectoX — Subastas WoW",
+    title="SubastaWOW — Subastas WoW",
     version="2.0.0",
     description=(
         "Monolito modular DDD para subastas de World of Warcraft. "

@@ -2,7 +2,7 @@
 
 Este documento responde las 4 preguntas de alcance usando como base el modelo
 lógico 2.1, la transcripción de la clase, el PDF de actores y el documento de
-WoW Classic. La arquitectura descrita aquí es propia de ProyectoX.
+WoW Classic. La arquitectura descrita aquí es propia de SubastaWOW.
 
 ---
 
@@ -68,7 +68,7 @@ simple script SQL.
 
 **Por qué:** `mod-auctionsim` es un módulo C++ de AzerothCore que requiere recompilar
 el `worldserver`. El PDF de la tarea pide identificar actores, entidades y modelos; el
-stack de ProyectoX es Python/FastAPI/PostgreSQL. La entrega académica se cubre con la BD + API.
+stack de SubastaWOW es Python/FastAPI/PostgreSQL. La entrega académica se cubre con la BD + API.
 Si el profesor pide la funcionalidad dentro del juego, se instala como extra y se
 documenta aparte; no debe ser un requisito para aprobar el módulo de base de datos.
 

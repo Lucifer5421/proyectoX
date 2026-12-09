@@ -1,3 +1,5 @@
+name: subastawow
+
 services:
   # ==========================================================
   # BASE DE DATOS DEL PROYECTO (PostgreSQL)
@@ -5,7 +7,7 @@ services:
   # ==========================================================
   postgres-db:
     image: postgres:15-alpine
-    container_name: proyectoX-db
+    container_name: subastaWOW-db
     restart: always
     environment:
       POSTGRES_USER: ${POSTGRES_USER}
@@ -24,7 +26,7 @@ services:
       timeout: 5s
       retries: 5
     networks:
-      - proyectoX-network
+      - subastaWOW-network
 
   # ==========================================================
   # APLICACIÓN (FastAPI + SQLAlchemy)
@@ -33,7 +35,7 @@ services:
     build:
       context: .
       dockerfile: Dockerfile
-    container_name: proyectoX-app
+    container_name: subastaWOW-app
     restart: always
     ports:
       - "${APP_PORT}:8002"
@@ -48,13 +50,14 @@ services:
       postgres-db:
         condition: service_healthy
     networks:
-      - proyectoX-network
+      - subastaWOW-network
 
 networks:
-  proyectoX-network:
+  subastaWOW-network:
     driver: bridge
-    name: proyectoX-network
+    name: subastaWOW-network
 
 volumes:
   postgres_data:
+    name: subastawow_postgres_data
     driver: local

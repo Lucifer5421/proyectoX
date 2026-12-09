@@ -1,4 +1,4 @@
-# ProyectoX — Sistema de subastas para WoW Classic
+# SubastaWOW — Sistema de subastas para WoW Classic
 
 **Informe técnico — Módulo de Base de Datos**
 
@@ -6,7 +6,7 @@
 
 ## Resumen ejecutivo
 
-ProyectoX implementa un sistema de subastas inspirado en la casa de subastas de
+SubastaWOW implementa un sistema de subastas inspirado en la casa de subastas de
 *World of Warcraft Classic*. El trabajo toma como fuente de verdad el **modelo
 lógico 2.1** (`docs/modelo_subastas_2.1.drawio`) y como guía funcional el video
 de la clase
@@ -115,7 +115,7 @@ Los archivos SQL usan el mismo esquema en comentarios `-- MÓDULO ...` y
 ## 4. Estructura del proyecto
 
 ```text
-proyectoX/
+subastaWOW/
 ├── README.md
 ├── .env.example                 # plantilla de configuración (sin secretos)
 ├── docker-compose.yml
@@ -374,7 +374,7 @@ ejecutar los ejemplos.
 ### Arranque
 
 ```bash
-cd proyectoX
+cd subastaWOW
 cp .env.example .env   # solo si no existe .env
 docker compose up -d --build
 ```
@@ -478,7 +478,7 @@ El proceso nunca escribe en las tablas `acore_*`. Para una base ya creada,
 aplica la migración:
 
 ```bash
-docker exec -i proyectoX-db sh -c \
+docker exec -i subastaWOW-db sh -c \
   'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB"' \
   < sql/03_integracion_wow.sql
 ```
@@ -496,7 +496,7 @@ Detalle completo en [`docs/integracion_wow.md`](docs/integracion_wow.md).
 - **`.env.example`** es la plantilla de configuración de Docker. Se copia a
   `.env` (ignorado por Git), no contiene secretos ni direcciones de correo y
   debe conservarse en el repositorio para documentar las variables.
-- **`origin`** es la URL de Git (`https://github.com/Lucifer5421/proyectoX.git`),
+- **`origin`** es la URL de Git (`https://github.com/Lucifer5421/subastaWOW.git`),
   utilizada solo por `git push` y `git pull`. No contiene credenciales; la
   autenticación se gestiona con `gh`.
 - **`mod-auctionsim`** es un complemento opcional de AzerothCore. La entrega
@@ -541,7 +541,7 @@ usó, reemplazarlos por los que devuelvan las listas.
 vez ejecuta `init.sql` y el seed automáticamente.
 
 ```bash
-cd proyectoX
+cd subastaWOW
 cp .env.example .env      # solo la primera vez
 docker compose up -d --build
 curl http://localhost:8002/
@@ -867,7 +867,7 @@ curl -s http://localhost:8002/users/me/auctions   -H "Authorization: Bearer $LUI
 **De qué se encarga:** abre `psql` sobre el PostgreSQL del puerto 5433.
 
 ```bash
-docker exec -it proyectoX-db psql -U wow_auction_user -d wow_auctions
+docker exec -it subastaWOW-db psql -U wow_auction_user -d wow_auctions
 ```
 
 #### Buscar subastas por ítem
